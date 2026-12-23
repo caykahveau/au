@@ -61,7 +61,7 @@ exports.notifyNewOrder = onDocumentCreated({ document: 'orders/{id}', region: RE
   if (!o || o.status !== 'new') return;
   await push({
     title: `🔔 Yeni sipariş #${o.number}`,
-    body: `${o.name}${o.qrName ? ' · ' + o.qrName : ''} — ${itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
+    body: `${o.name} — ${itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
     tag: `order-${event.params.id}`,
     url: './#/admin/orders'
   });
@@ -76,7 +76,7 @@ exports.notifyCall = onDocumentWritten({ document: 'calls/{uid}', region: REGION
   if (!isNew) return;
   await push({
     title: '🛎️ Personel çağrısı',
-    body: `${after.name}${after.qrName ? ' · ' + after.qrName : ''}${after.message ? ' — ' + after.message : ''}`.slice(0, 240),
+    body: `${after.name}${after.message ? ' — ' + after.message : ''}`.slice(0, 240),
     tag: `call-${event.params.uid}-${after.createdAt ? after.createdAt.toMillis() : Date.now()}`,
     url: './#/admin/orders'
   });
