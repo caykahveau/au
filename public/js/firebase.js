@@ -1,7 +1,7 @@
 // Firebase başlatma, oturum yönetimi ve SDK yeniden dışa aktarımları.
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
-  getAuth, onAuthStateChanged, signInAnonymously, createUserWithEmailAndPassword, signInWithEmailAndPassword as fbSignIn,
+  getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword as fbSignIn,
   signOut as fbSignOut
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -30,10 +30,10 @@ export const app = configured ? initializeApp(firebaseConfig) : null;
 export const auth = configured ? getAuth(app) : null;
 export const db = configured ? getFirestore(app) : null;
 
-// Oturum durumu: herkes (sabit kullanıcı / misafir) anonim olarak oturum açar,
-// yönetici ve görevli e-posta + şifre ile giriş yapar; yönetici /admins/{uid},
+// Oturum durumu: giriş zorunludur; kullanıcı, görevli ve yönetici şifre ile girer.
+// Oturum tarayıcıda saklanır, çıkış yapılana kadar şifre tekrar sorulmaz. Yönetici /admins/{uid},
 // görevli ise /staff/{uid} (active: true) kaydı ile doğrulanır.
-export const session = { user: null, isAdmin: false, isStaff: false, staffName: '', staffGender: '', error: null, ready: false };
+export const session = { user: null, isAdmin: false, isStaff: false, isMember: false, member: null, denied: '', staffName: '', staffGender: '', error: null, ready: false };
 
 // Yönetici oturumunu kapatmadan yeni görevli hesabı açar (ikinci, geçici Firebase app örneği).
 // Yalnızca Auth kullanıcısını oluşturur ve UID döndürür; /staff/{uid} belgesini çağıran yazar.
@@ -78,26 +78,23 @@ function emit() {
 
 if (configured) {
   onAuthStateChanged(auth, async (u) => {
-    if (!u) {
-      try {
-        await signInAnonymously(auth);
-      } catch (e) {
-        console.error(e);
-        session.user = null;
-        session.error = e;
-        session.ready = true;
-        resolveReady();
-        emit();
-      }
+    // Eski sürümden kalmış anonim oturumlar kapatılır
+    if (!u || u.isAnonymous) {
+      if (u) { await fbSignOut(auth); return; }
+      Object.assign(session, { user: null, isAdmin: false, isStaff: false, isMember: false, member: null, error: null, ready: true });
+      resolveReady();
+      emit();
       return;
     }
     session.user = u;
     session.error = null;
     session.isAdmin = false;
     session.isStaff = false;
+    session.isMember = false;
+    session.member = null;
+    session.denied = '';
     session.staffName = '';
     session.staffGender = '';
-    if (!u.isAnonymous) {
       try {
         session.isAdmin = (await getDoc(doc(db, 'admins', u.uid))).exists();
         if (!session.isAdmin) {
@@ -105,9 +102,26 @@ if (configured) {
           session.isStaff = st.exists() && st.data().active === true;
           if (session.isStaff) { session.staffName = st.data().name || ''; session.staffGender = st.data().gender || ''; }
         }
+        if (!session.isAdmin && !session.isStaff) {
+          const m = await getDoc(doc(db, 'members', u.uid));
+          const p = m.exists() ? await getDoc(doc(db, 'users', m.data().userId)) : null;
+          if (p && p.exists()) { session.isMember = true; session.member = { userId: p.id, name: p.data().name }; }
+        }
       } catch (e) {
-        console.warn('Yönetici/görevli kontrolü yapılamadı', e);
+        console.warn('Rol kontrolü yapılamadı', e);
+        // Bağlantı hatasında oturumu kapatma: "Yeniden dene" ekranı gösterilir
+        if (e.code !== 'permission-denied') {
+          session.error = e;
+          session.ready = true;
+          resolveReady();
+          emit();
+          return;
+        }
       }
+    if (!session.isAdmin && !session.isStaff && !session.isMember) {
+      session.denied = 'Hesap doğrulanamadı veya yetkili değil.';
+      await fbSignOut(auth);
+      return;
     }
     session.ready = true;
     resolveReady();

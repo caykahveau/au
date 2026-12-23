@@ -1,11 +1,11 @@
-// Yönetim paneli: siparişler, menü, kişiler, QR kodlar, raporlar, ayarlar.
+// Yönetim paneli: siparişler, menü, kişiler, raporlar, ayarlar.
 import {
   auth, db, session, ADMIN_EMAIL, createStaffAccount, staffEmail, normalizeUsername, updatePassword,
   collection, doc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where,
   serverTimestamp, writeBatch, signInWithEmailAndPassword, signOut, deleteField, getDoc
 } from './firebase.js';
 import {
-  h, toast, modal, copyText, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
+  h, toast, modal, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
   minutesBetween, durText, toDate, beep, bell, redBell, soundOn, setSound, unlockAudio, resizeImage, avatar
 } from './util.js';
 import { drinkArt } from './drink-art.js';
@@ -13,11 +13,9 @@ import {
   STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, answerCall, prettyPhone, normalizePhone
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
-import { drawQr } from './qr.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
-const baseUrl = () => location.href.split('#')[0];
 // Görevli profil görseli: cinsiyete göre avatar (belirtilmemişse nötr)
 // Görevli varlığı: ekran açıkken 60 sn'de bir kalp atışı yazılır; 150 sn içinde ise "açık" sayılır.
 const PRESENCE_FRESH_MS = 150000;
@@ -38,63 +36,8 @@ const staffIcon = (g) => (g === 'female' ? '👩‍🍳' : g === 'male' ? '👨�
 export function adminView(main, [tab], ctx) {
   ctx.setTitle('Yönetim', '#/');
   ctx.wide(true);
-  if (!session.isAdmin && !session.isStaff) return loginView(main);
+  if (!session.isAdmin && !session.isStaff) return;
   return panel(main, tab || 'orders');
-}
-
-// ============================================================
-//  GİRİŞ
-// ============================================================
-function loginView(main) {
-  const notAdmin = session.user && !session.user.isAnonymous;
-  // ADMIN_EMAIL doluysa yönetici yalnızca şifre yazar; görevliler "Görevli girişi" ile e-posta alanını açar.
-  let ownEmail = !ADMIN_EMAIL;
-  const email = h('input', { class: 'input', type: 'text', autocomplete: 'username', autocapitalize: 'none', placeholder: 'Kullanıcı adı', value: ADMIN_EMAIL });
-  const pass = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: 'Şifre', required: true });
-  const msg = h('div');
-  const btn = h('button', { class: 'btn big', type: 'submit' }, 'Giriş yap');
-
-  const emailField = h('label', { class: 'field' }, 'Kullanıcı adı', email);
-  if (!ownEmail) emailField.style.display = 'none';
-  const staffLink = ADMIN_EMAIL ? h('button', { class: 'btn sm ghost', type: 'button', onclick: () => {
-    ownEmail = true; email.value = ''; emailField.style.display = ''; staffLink.style.display = 'none'; email.focus();
-  } }, 'Görevli girişi') : null;
-
-  const form = h('form', {
-    class: 'stack', style: { maxWidth: '420px', margin: '20px auto' },
-    onsubmit: async (e) => {
-      e.preventDefault();
-      unlockAudio();
-      btn.disabled = true; btn.textContent = 'Giriş yapılıyor…';
-      msg.replaceChildren();
-      try {
-        // Görevli kullanıcı adı yazar; '@' içeriyorsa (yönetici e-postası) olduğu gibi kullanılır.
-        const id = (ownEmail ? email.value : ADMIN_EMAIL).trim();
-        await signInWithEmailAndPassword(auth, id.includes('@') ? id : staffEmail(id), pass.value);
-        // başarılı: oturum dinleyicisi paneli açar (yönetici değilse aşağıdaki uyarı görünür)
-        setTimeout(() => {
-          if (!session.isAdmin && !session.isStaff) {
-            msg.replaceChildren(h('div', { class: 'alert err' }, 'Bu hesap yönetici ya da aktif görevli olarak tanımlı değil.'));
-            btn.disabled = false; btn.textContent = 'Giriş yap';
-          }
-        }, 2500);
-      } catch (err) {
-        console.error(err);
-        const bad = ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-email'].includes(err.code);
-        msg.replaceChildren(h('div', { class: 'alert err' }, bad ? 'Kullanıcı adı veya şifre hatalı.' :
-          err.code === 'auth/too-many-requests' ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin.' :
-          'Giriş yapılamadı: ' + (err.code || err.message)));
-        btn.disabled = false; btn.textContent = 'Giriş yap';
-      }
-    }
-  },
-    h('div', { style: { textAlign: 'center', fontSize: '3rem' } }, '🔐'),
-    h('h2', { style: { textAlign: 'center' } }, 'Yönetici / görevli girişi'),
-    notAdmin ? h('div', { class: 'alert warn' }, 'Mevcut hesap yönetici ya da görevli değil. Farklı bir hesapla giriş yapın.') : null,
-    emailField,
-    h('label', { class: 'field' }, 'Şifre', pass),
-    msg, btn, staffLink);
-  main.append(form);
 }
 
 // ============================================================
@@ -102,7 +45,7 @@ function loginView(main) {
 // ============================================================
 const TABS = [
   ['orders', '🧾 Siparişler'], ['menu', '☕ Menü'], ['users', '👥 Kişiler'],
-  ['calls', '🛎️ Çağrılar'], ['alerts', '🔔 Haber Ver'], ['qr', '🔳 QR Kodlar'], ['reports', '📊 Raporlar'], ['staff', '🧑‍🍳 Görevliler'], ['settings', '⚙️ Ayarlar']
+  ['calls', '🛎️ Çağrılar'], ['alerts', '🔔 Haber Ver'], ['reports', '📊 Raporlar'], ['staff', '🧑‍🍳 Görevliler'], ['settings', '⚙️ Ayarlar']
 ];
 // Görevli yalnızca Siparişler sekmesini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
 const STAFF_TABS = TABS.filter(([k]) => k === 'orders');
@@ -178,7 +121,7 @@ function panel(main, startTab) {
   function renderCalls() {
     callBox.replaceChildren(...openCalls.map((c) => h('div', { class: 'call-row' },
       h('div', { class: 'call-txt' },
-        h('b', {}, h('span', { class: 'bell' }, redBell(26)), ` ${c.name}${c.qrName ? ' · ' + c.qrName : ''}`),
+        h('b', {}, h('span', { class: 'bell' }, redBell(26)), ` ${c.name}`),
         c.message ? h('div', { class: 'call-msg' }, c.message) : null,
         h('small', {}, `${fmtTime(c.createdAt)} · ${durText(minutesBetween(c.createdAt, new Date()))} önce`)),
       h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
@@ -257,7 +200,7 @@ function panel(main, startTab) {
   function mountTab() {
     if (tabCleanup) { try { tabCleanup(); } catch (e) { console.error(e); } tabCleanup = null; }
     body.replaceChildren();
-    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, qr: qrTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab }[current];
+    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab }[current];
     tabCleanup = fn(body, P) || null;
   }
 
@@ -463,7 +406,7 @@ function ordersTab(box, P) {
         h('span', { class: 'order-no' }, '#' + o.number),
         h('strong', {}, o.name),
         h('span', { class: 'tag ' + (o.customerType === 'guest' ? 'guest' : 'user') },
-          o.customerType === 'guest' ? 'Misafir' + (o.qrName ? ` · ${o.qrName}` : '') : 'Sabit'),
+          o.customerType === 'guest' ? 'Misafir' : 'Sabit'),
         h('span', { class: 'order-time' }, fmtTime(o.createdAt))),
       h('ul', { class: 'items' }, (o.items || []).map((i) => h('li', {}, h('b', {}, `${i.qty} ×`), ' ', i.name,
         i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
@@ -781,7 +724,6 @@ function callsTab(box, P) {
       const st = stateOf(c);
       const wait = c.status === 'done' ? minutesBetween(c.createdAt, c.handledAt) : null;
       const detail = [
-        c.qrName ? '📍 ' + c.qrName : null,
         c.message || null,
         c.status === 'done' ? `${c.handledBy || 'Görevli'} ilgilendi${wait != null ? ' · ' + durText(wait) + ' içinde' : ''}` : null,
         st === 'stale' ? `${durText(minutesBetween(c.createdAt, new Date()))} bekliyor, cevapsız` : null
@@ -872,8 +814,8 @@ function usersTab(box) {
   };
 
   box.append(
-    h('p', { class: 'muted' }, 'Sırayı ▲ ▼ düğmeleriyle değiştirin; ad seçme ekranında da aynı sıra görünür.'),
-    h('p', { class: 'muted' }, 'Sabit kullanıcılar uygulamada kendi adlarını seçerek veya kişisel bağlantılarıyla sipariş verir. Fotoğraf eklemek için kişinin simgesine dokunun.'),
+    h('p', { class: 'muted' }, 'Sırayı ▲ ▼ düğmeleriyle değiştirin.'),
+    h('p', { class: 'muted' }, 'Kullanıcıların giriş yapabilmesi için 🔑 Hesap ile kullanıcı adı ve şifre tanımlayın. Fotoğraf eklemek için kişinin simgesine dokunun.'),
     h('div', { class: 'toolbar' }, nameInput, newPhotoBtn, newPhotoInput, h('button', { class: 'btn', onclick: add }, '+ Ekle')),
     list);
 
@@ -886,18 +828,45 @@ function usersTab(box) {
         h('button', { class: 'move-btn', type: 'button', disabled: i === users.length - 1, title: 'Aşağı taşı', 'aria-label': `${u.name} aşağı taşı`, onclick: () => move(u.id, 1) }, '▼')),
       h('div', { class: 'ico' },
         h('button', { class: 'avatar-btn', type: 'button', title: 'Fotoğraf ekle / değiştir', 'aria-label': 'Fotoğraf ekle veya değiştir', onclick: () => pickPhoto(u) }, avatar(u.name, u.photo, 40))),
-      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', { class: 'linkbox' }, `${baseUrl()}#/u/${u.id}`)),
+      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', {}, u.username ? `Kullanıcı adı: ${u.username}` : 'Giriş hesabı yok')),
       h('div', { class: 'user-actions' },
       u.photo ? h('button', { class: 'icon-btn', 'aria-label': 'Fotoğrafı kaldır', title: 'Fotoğrafı kaldır', onclick: async () => {
         try { await updateDoc(doc(db, 'users', u.id), { photo: deleteField() }); toast('Fotoğraf kaldırıldı', 'ok'); } catch (e) { errToast(e); }
       } }, '🖼️✖') : null,
-      h('button', { class: 'btn sm ghost', onclick: () => copyText(`${baseUrl()}#/u/${u.id}`) }, '🔗 Bağlantı'),
+      h('button', { class: 'btn sm ghost', onclick: () => accountForm(u, current) }, '🔑 Hesap'),
       h('button', { class: 'icon-btn', 'aria-label': 'Adı düzenle', onclick: () => renameUser(u) }, '✏️'),
       h('button', { class: 'icon-btn', 'aria-label': 'Sil', onclick: async () => {
         if (!confirm(`"${u.name}" silinsin mi? Geçmiş siparişleri raporlarda kalır.`)) return;
         try { await deleteDoc(doc(db, 'users', u.id)); toast('Silindi', 'ok'); } catch (e) { errToast(e); }
       } }, '🗑')))) : [h('div', { class: 'empty' }, 'Henüz kişi yok. Yukarıdan ekleyin (4-5 kişi).')]));
   }, errToast);
+}
+
+function accountForm(u, all) {
+  const name = h('input', { class: 'input', autocapitalize: 'none', required: true, value: u.username || '' });
+  const pass = h('input', { class: 'input', type: 'text', minlength: '6', required: true, placeholder: 'En az 6 karakter' });
+  const form = h('form', {
+    class: 'stack',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const username = normalizeUsername(name.value);
+      if (all.some((x) => x.id !== u.id && x.username === username)) { toast('Bu kullanıcı adı başka bir kişide', 'err'); return; }
+      try {
+        const uid = await createStaffAccount(staffEmail(username), pass.value);
+        const batch = writeBatch(db);
+        if (u.uid && u.uid !== uid) batch.delete(doc(db, 'members', u.uid));
+        batch.set(doc(db, 'members', uid), { userId: u.id });
+        batch.update(doc(db, 'users', u.id), { username, uid });
+        await batch.commit();
+        close(); toast('Hesap kaydedildi', 'ok');
+      } catch (err) {
+        if (err.code === 'staff/old-account-password') toast('Bu kullanıcı adı daha önce açılmış. Eski şifreyi yazın ya da başka ad seçin.', 'err', 6000);
+        else errToast(err);
+      }
+    }
+  }, h('label', { class: 'field' }, 'Kullanıcı adı', name), h('label', { class: 'field' }, 'Şifre', pass),
+    h('button', { class: 'btn big', type: 'submit' }, 'Kaydet'));
+  const close = modal(`🔑 ${u.name}`, form);
 }
 
 function renameUser(u) {
@@ -994,87 +963,6 @@ function staffTab(box) {
 }
 
 // ============================================================
-//  QR KODLAR
-// ============================================================
-function fitText(g, text, x, y, maxW, size, weight) {
-  let s = size;
-  do { g.font = `${weight} ${s}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`; s -= 2; } while (g.measureText(text).width > maxW && s > 12);
-  g.fillText(text, x, y);
-}
-
-async function qrCanvas(url, label) {
-  const W = 800, H = 980;
-  const qr = drawQr(document.createElement('canvas'), url, 680, 'M');
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-  g.drawImage(qr, (W - qr.width) / 2, 50);
-  g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  fitText(g, 'İçecek Siparişi Vermek İçin Okutunuz', W / 2, 50 + qr.height + 70, 740, 46, 'bold');
-  if (label) { g.fillStyle = '#555'; fitText(g, label, W / 2, 50 + qr.height + 140, 740, 34, 'normal'); }
-  return c;
-}
-
-function qrTab(box) {
-  const nameInput = h('input', { class: 'input', placeholder: 'Alan / oda adı (örn: Toplantı Odası)', maxlength: '40' });
-  const grid = h('div', { class: 'qr-grid' });
-  const create = async () => {
-    const name = nameInput.value.trim();
-    if (!name) { toast('Bir ad yazın (örn: Toplantı Odası)', 'err'); return; }
-    try { await addDoc(collection(db, 'qrcodes'), { name, active: true, createdAt: serverTimestamp() }); nameInput.value = ''; toast('QR kod oluşturuldu', 'ok'); } catch (e) { errToast(e); }
-  };
-  box.append(
-    h('p', { class: 'muted' }, 'Misafirler bu kodu okutarak doğrudan sipariş ekranına ulaşır. QR kod yönetim paneline erişim sağlamaz. Her oda/alan için ayrı kod oluşturabilirsiniz; siparişlerde hangi kodun kullanıldığı görünür.'),
-    h('div', { class: 'toolbar' }, nameInput, h('button', { class: 'btn', onclick: create }, '+ QR kod oluştur')),
-    grid);
-
-  return onSnapshot(collection(db, 'qrcodes'), (snap) => {
-    const qrs = snap.docs.map(dataOf).sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0));
-    grid.replaceChildren(...(qrs.length ? qrs.map(qrCard) : [h('div', { class: 'empty' }, 'Henüz QR kod yok. Yukarıdan oluşturun (örn: "Genel").')]));
-  }, errToast);
-}
-
-function qrCard(q) {
-  const url = `${baseUrl()}#/g/${q.id}`;
-  const holder = h('div', {}, '…');
-  qrCanvas(url, q.name).then((c) => { c.style.opacity = q.active === false ? '.4' : '1'; holder.replaceChildren(c); })
-    .catch((e) => holder.replaceChildren(h('div', { class: 'alert err' }, e.message)));
-
-  const getCanvas = () => qrCanvas(url, q.name);
-  const safe = (q.name || 'qr').replace(/[^\p{L}\p{N}]+/gu, '-');
-  return h('div', { class: 'card qr-card' },
-    h('b', {}, q.name),
-    holder,
-    h('div', { class: 'linkbox' }, url),
-    h('div', { class: 'row', style: { justifyContent: 'center' } },
-      h('button', { class: 'btn sm', onclick: async () => {
-        try { const c = await getCanvas(); c.toBlob((b) => downloadBlob(b, `qr-${safe}.png`), 'image/png'); } catch (e) { errToast(e); }
-      } }, '⬇ PNG indir'),
-      h('button', { class: 'btn sm alt', onclick: async () => {
-        try {
-          const c = await getCanvas();
-          const w = window.open('', '_blank');
-          if (!w) { toast('Açılır pencere engellendi. PNG indirip yazdırabilirsiniz.', 'err', 5000); return; }
-          w.document.write(`<!doctype html><title>${q.name}</title><style>@page{margin:12mm}body{margin:0;text-align:center}img{max-width:100%;max-height:96vh}</style><img src="${c.toDataURL('image/png')}" onload="setTimeout(function(){window.print()},200)">`);
-          w.document.close();
-        } catch (e) { errToast(e); }
-      } }, '🖨 Yazdır'),
-      h('button', { class: 'btn sm ghost', onclick: () => copyText(url) }, '🔗 Kopyala')),
-    h('div', { class: 'row', style: { justifyContent: 'center' } },
-      h('label', { class: 'row' }, h('span', { class: 'switch' },
-        h('input', { type: 'checkbox', checked: q.active !== false, onchange: async (e) => {
-          try { await updateDoc(doc(db, 'qrcodes', q.id), { active: e.target.checked }); } catch (err) { errToast(err); }
-        } }), h('span', { class: 'slider' })), h('span', { class: 'small' }, 'Aktif')),
-      h('button', { class: 'mini danger', onclick: async () => {
-        if (!confirm(`"${q.name}" QR kodu silinsin mi? Basılı kodlar çalışmaz.`)) return;
-        try { await deleteDoc(doc(db, 'qrcodes', q.id)); } catch (e) { errToast(e); }
-      } }, 'Sil')));
-}
-
-// ============================================================
-//  RAPORLAR
-// ============================================================
 function reportsTab(box, P) {
   let from = addDays(P.today(), -6);
   let to = P.today();
@@ -1124,7 +1012,7 @@ function reportsTab(box, P) {
       h('div', { class: 'muted' }, `${fmtDayShort(from)} – ${fmtDayShort(to)} arası (iptal edilenler hariç)`),
       h('div', { class: 'kpis' },
         kpi(s.totalOrders, 'Toplam sipariş'), kpi(s.totalDrinks, 'Toplam içecek'),
-        kpi(s.guests.orders, 'Misafir siparişi'), kpi(s.cancelled, 'İptal edilen'),
+        kpi(s.cancelled, 'İptal edilen'),
         kpi(s.avgPrepMin == null ? '—' : durText(s.avgPrepMin), 'Ort. hazırlık süresi')),
       h('div', { class: 'reports' },
         h('div', { class: 'card' }, h('h3', {}, '🏆 En çok tercih edilen içecekler'), ...bars(s.byDrink.slice(0, 5), 'qty', 'name', ' adet')),
@@ -1149,7 +1037,7 @@ function reportsTab(box, P) {
 async function exportExcel(orders, stats, from, to) {
   const detail = [...orders].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)).map((o) => ({
     'Tarih': o.dayKey, 'Saat': fmtTime(o.createdAt), 'Sipariş No': o.number, 'Kişi': o.name,
-    'Tür': o.customerType === 'guest' ? 'Misafir' : 'Sabit kullanıcı', 'QR / Alan': o.qrName || '',
+    'Tür': o.customerType === 'guest' ? 'Misafir' : 'Sabit kullanıcı',
     'İçecekler': itemsText(o), 'Toplam adet': orderDrinkCount(o), 'Not': o.note || '', 'Durum': STATUS[o.status].label,
     'Hazırlık süresi (dk)': minutesBetween(o.createdAt, o.times?.ready) ?? ''
   }));

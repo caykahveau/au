@@ -2,7 +2,7 @@
 import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
-  db, session, collection, doc, getDoc, onSnapshot, query, where
+  db, auth, signOut, session, collection, doc, getDoc, onSnapshot, query, where
 } from './firebase.js';
 import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
 import * as store from './store.js';
@@ -37,13 +37,9 @@ export function homeView(main, _args, ctx) {
   const id = store.getIdentity();
   const banner = h('div');
 
-  const who = id
-    ? h('div', { class: 'card row between', style: { marginBottom: '12px' } },
-        h('div', {}, h('div', { class: 'muted small' }, id.type === 'guest' ? 'Misafir olarak' : 'Sabit kullanıcı'),
-          h('b', {}, '👋 ' + id.name)),
-        h('a', { class: 'btn sm ghost', href: id.type === 'guest' && id.qrId ? `#/g/${id.qrId}` : '#/who' },
-          id.type === 'guest' ? 'Adı değiştir' : 'Kişiyi değiştir'))
-    : null;
+  const who = h('div', { class: 'card row between', style: { marginBottom: '12px' } },
+    h('b', {}, '👋 ' + id.name),
+    h('button', { class: 'btn sm ghost', onclick: async () => { store.clearIdentity(); await signOut(auth); } }, 'Çıkış yap'));
 
   const special = importantDaysCard();
 
@@ -57,17 +53,14 @@ export function homeView(main, _args, ctx) {
   main.append(
     h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
     h('h2', { class: 'home-org' }, 'Ankara Üniversitesi'),
-    banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), ...(who ? [who] : []),
+    banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who,
     h('div', { class: 'stack' },
-      h('a', { class: 'tile primary', href: id ? '#/order' : '#/who' },
+      h('a', { class: 'tile primary', href: id ? '#/order' : '#/' },
         h('span', { class: 'ico' }, '☕'), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
-      // Personel çağırma yalnızca sabit kullanıcılara açık (misafirlere gösterilmez)
-      id && id.type === 'guest' ? null : h('a', { class: 'tile', href: id ? '#/call' : '#/who', onclick: (e) => { if (id) { e.preventDefault(); callModal(id); } } },
+      h('a', { class: 'tile', href: id ? '#/call' : '#/', onclick: (e) => { if (id) { e.preventDefault(); callModal(id); } } },
         h('span', { class: 'ico' }, redBell(44)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
       h('a', { class: 'tile', href: '#/my' },
-        h('span', { class: 'ico' }, '🧾'), h('span', {}, 'Siparişlerim', h('small', {}, 'Siparişinin durumunu takip et'))),
-      h('a', { class: 'tile', href: '#/admin' },
-        h('span', { class: 'ico' }, '🔐'), h('span', {}, 'Yönetici girişi', h('small', {}, 'Yalnızca yetkililer için')))
+        h('span', { class: 'ico' }, '🧾'), h('span', {}, 'Siparişlerim', h('small', {}, 'Siparişinin durumunu takip et')))
     )
   );
 
@@ -148,92 +141,9 @@ function callModal(id) {
   paint();
 
   modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, redBell(30), 'Personel çağır'), h('div', { class: 'stack' },
-    h('p', { class: 'muted', style: { margin: 0 } }, `${id.name}${id.qrName ? ' · ' + id.qrName : ''} olarak çağrılacak. Personelin ekranında zil çalar.`),
+    h('p', { class: 'muted', style: { margin: 0 } }, `${id.name} olarak çağrılacak. Personelin ekranında zil çalar.`),
     info, chips, input, sendBtn, cancelBtn
   ), { onClose: () => { clearInterval(tick); unsub(); } });
-}
-
-// ============================================================
-//  KİM SİPARİŞ VERİYOR (sabit kullanıcılar)
-// ============================================================
-export function whoView(main, _args, ctx) {
-  ctx.setTitle('Kim sipariş veriyor?', '#/');
-  const list = h('div', { class: 'stack' }, h('div', { class: 'spinner' }, 'Yükleniyor…'));
-  main.append(
-    h('p', { class: 'lead' }, 'Adınızı seçin:'),
-    list,
-    h('p', { class: 'muted small', style: { marginTop: '18px' } }, 'Misafir misiniz? Masadaki QR kodu telefonunuzun kamerasıyla okutun.')
-  );
-  return onSnapshot(collection(db, 'users'), (snap) => {
-    const users = sortUsers(snap.docs.map(dataOf));
-    list.replaceChildren(...(users.length
-      ? users.map((u) => h('button', {
-          class: 'btn big alt',
-          style: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px' },
-          onclick: () => {
-            store.setIdentity({ type: 'user', userId: u.id, name: u.name });
-            location.hash = '#/order';
-          }
-        }, avatar(u.name, u.photo, 36), u.name))
-      : [h('div', { class: 'empty' }, 'Henüz kişi tanımlanmamış. Lütfen yöneticiyle iletişime geçin.')]));
-  }, errToast);
-}
-
-// Kişisel bağlantı: #/u/<kullanıcıId>
-export async function personalView(main, [userId], ctx) {
-  ctx.setTitle('Giriş yapılıyor…', null);
-  main.append(h('div', { class: 'spinner' }, 'Yükleniyor…'));
-  try {
-    const s = await getDoc(doc(db, 'users', userId));
-    if (!s.exists()) {
-      main.replaceChildren(h('div', { class: 'alert err' }, 'Bu kişisel bağlantı geçersiz. Yöneticiden yeni bağlantı isteyin.'),
-        h('a', { class: 'btn', href: '#/who' }, 'Listeden adımı seç'));
-      return;
-    }
-    store.setIdentity({ type: 'user', userId, name: s.data().name });
-    location.replace('#/order');
-  } catch (e) { errToast(e); }
-}
-
-// ============================================================
-//  MİSAFİR (QR kod): #/g/<qrId>
-// ============================================================
-export async function guestView(main, [qrId], ctx) {
-  ctx.setTitle('Hoş geldiniz', null);
-  main.append(h('div', { class: 'spinner' }, 'Yükleniyor…'));
-  let qr;
-  try {
-    const s = await getDoc(doc(db, 'qrcodes', qrId));
-    if (!s.exists() || s.data().active === false) {
-      main.replaceChildren(h('div', { class: 'alert err' }, 'Bu QR kod geçerli değil veya kapatılmış.'));
-      return;
-    }
-    qr = s.data();
-  } catch (e) { errToast(e); return; }
-
-  const prev = store.getIdentity();
-  const input = h('input', {
-    class: 'input', type: 'text', maxlength: '40', autocomplete: 'name', required: true,
-    placeholder: 'Adınız veya hitabınız', value: prev && prev.type === 'guest' ? prev.name : ''
-  });
-  const form = h('form', {
-    class: 'stack',
-    onsubmit: (e) => {
-      e.preventDefault();
-      const name = input.value.trim();
-      if (!name) { toast('Lütfen adınızı yazın', 'err'); input.focus(); return; }
-      store.setIdentity({ type: 'guest', name, qrId, qrName: qr.name || '' });
-      location.hash = '#/order';
-    }
-  },
-    h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
-    h('h2', { style: { textAlign: 'center' } }, 'İçecek Siparişi'),
-    qr.name ? h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, '📍 ' + qr.name) : null,
-    h('label', { class: 'field' }, 'Adınız', input),
-    h('button', { class: 'btn big', type: 'submit' }, 'Devam →')
-  );
-  main.replaceChildren(form);
-  setTimeout(() => input.focus(), 50);
 }
 
 // ============================================================
@@ -254,7 +164,7 @@ const sendErrText = (e) => (e.code === 'permission-denied'
 
 export function orderView(main, _args, ctx) {
   const id = store.getIdentity();
-  if (!id) { location.replace('#/who'); return; }
+  if (!id) { location.replace('#/'); return; }
   ctx.setTitle('İçecek seç', '#/');
 
   let drinks = [];
@@ -272,7 +182,7 @@ export function orderView(main, _args, ctx) {
 
   // Sabit kullanıcının fotoğrafı yönetici panelinden değişebilir; canlı izlenir.
   const avatarSlot = h('span', { style: { display: 'inline-flex' } }, avatar(id.name, '', 48));
-  const unsubPhoto = id.type === 'user' && id.userId
+  const unsubPhoto = id.userId
     ? onSnapshot(doc(db, 'users', id.userId), (s) => {
         const d = s.data() || {};
         avatarSlot.replaceChildren(avatar(id.name, d.photo, 48));
@@ -283,8 +193,7 @@ export function orderView(main, _args, ctx) {
     h('div', { class: 'row between', style: { marginBottom: '10px' } },
       h('div', { class: 'hello' },
         avatarSlot,
-        h('div', {}, h('div', { class: 'muted' }, id.type === 'guest' ? 'Misafir' : 'Merhaba,'), h('div', { class: 'hello-name' }, id.name))),
-      h('a', { class: 'btn sm ghost', href: id.type === 'guest' && id.qrId ? `#/g/${id.qrId}` : '#/who' }, 'Değiştir')),
+        h('div', {}, h('div', { class: 'muted' }, 'Merhaba,'), h('div', { class: 'hello-name' }, id.name)))),
     banner, strips, h('div', { class: 'daynote' }, fmtDay(dayKey())), chips, grid
   );
   document.body.append(bar);
@@ -490,8 +399,7 @@ export function orderView(main, _args, ctx) {
     : () => {};
   const unsubLast = uid
     ? onSnapshot(query(collection(db, 'orders'), where('ownerUid', '==', uid)), (snap) => {
-        const mine = snap.docs.map(dataOf).filter((o) => o.status !== 'cancelled'
-          && (id.type === 'user' ? o.userId === id.userId : o.customerType === 'guest' && o.name === id.name));
+        const mine = snap.docs.map(dataOf).filter((o) => o.status !== 'cancelled' && o.userId === id.userId);
         mine.sort((a, b) => (b.createdAt?.toMillis?.() ?? Date.now()) - (a.createdAt?.toMillis?.() ?? Date.now()));
         renderStrips(mine.filter((o) => ['new', 'preparing', 'ready'].includes(o.status)).reverse());
       }, () => {})
@@ -520,7 +428,7 @@ export function orderView(main, _args, ctx) {
 // ============================================================
 export function cartView(main, _args, ctx) {
   const id = store.getIdentity();
-  if (!id) { location.replace('#/who'); return; }
+  if (!id) { location.replace('#/'); return; }
   if (cart.count() === 0) { location.replace('#/order'); return; }
   ctx.setTitle('Sepetim', '#/order');
 
@@ -603,9 +511,8 @@ export function doneView(main, [orderId], ctx) {
     box.replaceChildren(
       h('div', { class: 'check' }, '✅'),
       h('h2', {}, 'Siparişiniz alındı!'),
-      // Ad (ve misafirse yer) öne çıkar; sipariş numarası küçük, ikincil bilgi
+      // Ad öne çıkar; sipariş numarası küçük, ikincil bilgi
       h('div', { class: 'guest-name' }, o.name),
-      ...(o.customerType === 'guest' && o.qrName ? [h('div', { class: 'guest-place' }, '📍 ' + o.qrName)] : []),
       h('div', {}, h('span', { class: `status s-${o.status}` }, CUSTOMER_LABEL[o.status])),
       h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'Sipariş no: #' + o.number),
       h('ul', { class: 'items', style: { textAlign: 'left', maxWidth: '320px', margin: '16px auto 0' } },

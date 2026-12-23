@@ -1,5 +1,6 @@
 // Uygulama kabuğu ve yönlendirici (hash tabanlı).
 import { h, unlockAudio, toast } from './util.js';
+import * as store from './store.js';
 import { configured, whenReady, onSession, session } from './firebase.js';
 import { APP_VERSION, APP_DATE, APP_CREDIT } from './version.js';
 
@@ -54,18 +55,13 @@ function errorScreen(e) {
   const code = e && e.code;
   main.replaceChildren(
     h('div', { class: 'alert err' },
-      code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation'
-        ? 'Firebase Authentication\'da "Anonim" giriş yöntemi etkin değil. Console > Authentication > Sign-in method bölümünden etkinleştirin.'
-        : 'Sunucuya bağlanılamadı: ' + ((e && (e.code || e.message)) || 'bilinmeyen hata')),
+      'Sunucuya bağlanılamadı: ' + ((e && (e.code || e.message)) || 'bilinmeyen hata')),
     h('button', { class: 'btn', onclick: () => location.reload() }, 'Yeniden dene'));
 }
 
 // ---------- Rotalar (görünümler gerektiğinde yüklenir) ----------
 const routes = [
   [/^#?\/?$/, () => import('./customer.js').then((m) => m.homeView)],
-  [/^#\/who$/, () => import('./customer.js').then((m) => m.whoView)],
-  [/^#\/g\/([^/]+)$/, () => import('./customer.js').then((m) => m.guestView)],
-  [/^#\/u\/([^/]+)$/, () => import('./customer.js').then((m) => m.personalView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],
   [/^#\/cart$/, () => import('./customer.js').then((m) => m.cartView)],
   [/^#\/done\/([^/]+)$/, () => import('./customer.js').then((m) => m.doneView)],
@@ -88,9 +84,14 @@ async function render() {
   if (my !== renderId) return;
   if (session.error) { errorScreen(session.error); return; }
 
-  const hash = location.hash || '#/';
+  let hash = location.hash || '#/';
+  const boss = session.isAdmin || session.isStaff;
+  const loggedIn = boss || session.isMember;
+  if (session.isMember) store.setIdentity({ type: 'user', ...session.member });
+  if (loggedIn && boss !== hash.startsWith('#/admin')) { location.replace(boss ? '#/admin' : '#/'); return; }
   let loader = null, args = [];
-  for (const [re, load] of routes) {
+  if (!loggedIn) loader = () => import('./login.js').then((m) => m.loginView);
+  else for (const [re, load] of routes) {
     const m = hash.match(re);
     if (m) { loader = load; args = m.slice(1); break; }
   }
@@ -114,18 +115,18 @@ let lastSig = '';
 let stopReady = null;
 function restartReadyWatcher() {
   if (stopReady) { stopReady(); stopReady = null; }
-  // Yalnızca müşteri (anonim) oturumlarında: kendi siparişi "Hazır" olunca uyar
-  if (session.user && session.user.isAnonymous) {
+  // Yalnızca kullanıcı oturumlarında: kendi siparişi "Hazır" olunca uyar
+  if (session.isMember) {
     import('./customer.js').then((m) => { if (!stopReady) stopReady = m.startReadyWatcher(); }).catch(() => {});
   }
 }
 onSession((s) => {
-  const sig = `${s.user ? s.user.uid : ''}|${s.isAdmin}|${s.isStaff}`;
+  const sig = `${s.user ? s.user.uid : ''}|${s.isAdmin}|${s.isStaff}|${s.isMember}|${s.denied}`;
   if (sig !== lastSig) {
     const first = lastSig === '';
     lastSig = sig;
     restartReadyWatcher();
-    if (!first && (location.hash || '').startsWith('#/admin')) render();
+    if (!first) render();
   }
 });
 render();

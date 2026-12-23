@@ -76,8 +76,6 @@ export async function placeOrder({ identity, items, note }) {
       customerType: identity.type,
       userId: identity.type === 'user' ? identity.userId : '',
       name: identity.name,
-      qrId: identity.qrId || '',
-      qrName: identity.qrName || '',
       ownerUid: user.uid,
       items,
       note: note || '',
@@ -109,7 +107,6 @@ export function callStaff({ identity, message }) {
     ownerUid: user.uid,
     name: identity.name,
     customerType: identity.type,
-    qrName: identity.qrName || '',
     ...(msg ? { message: msg } : {}),
     status: 'open',
     createdAt: serverTimestamp()
