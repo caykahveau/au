@@ -1,9 +1,9 @@
 // Basit PWA servis çalışanı: uygulama kabuğunu önbelleğe alır.
 // Firestore / Auth istekleri asla önbelleğe alınmaz (gerçek zamanlı veri).
-const CACHE = 'cay-kahve-v19';
+const CACHE = 'cay-kahve-v20';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/firebase.js', 'js/firebase-config.js', 'js/util.js', 'js/data.js',
+  'js/app.js', 'js/api.js', 'js/util.js', 'js/data.js',
   'js/drink-art.js', 'js/version.js', 'js/store.js', 'js/customer.js', 'js/resmi-tatiller.js', 'js/admin.js', 'js/stats.js', 'js/qr.js', 'js/push.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/logo.png'
 ];
@@ -24,20 +24,9 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.pathname.includes('/api/')) return; // sunucu verisi önbelleğe alınmaz
   const sameOrigin = url.origin === self.location.origin;
-  const staticCdn = /(^|\.)gstatic\.com$|(^|\.)jsdelivr\.net$/.test(url.hostname) && /\.js(\?|$)/.test(url.pathname);
-  if (!sameOrigin && !staticCdn) return; // Firestore, Auth vb. doğrudan ağa gider
-
-  // Sürümü sabit (10.14.1) Firebase SDK dosyaları değişmez: önce önbellekten ver, açılışı hızlandırır
-  if (!sameOrigin && /gstatic\.com$/.test(url.hostname) && /\/firebasejs\/\d+\.\d+\.\d+\//.test(url.pathname)) {
-    e.respondWith(
-      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-        return res;
-      }))
-    );
-    return;
-  }
+  if (!sameOrigin) return;
 
   // Önce ağ, olmazsa önbellek (güncel kod her zaman gelsin)
   e.respondWith(

@@ -1,6 +1,6 @@
 // Uygulama kabuğu ve yönlendirici (hash tabanlı).
 import { h, unlockAudio, toast } from './util.js';
-import { configured, whenReady, onSession, session } from './firebase.js';
+import { configured, whenReady, onSession, session } from './api.js';
 import { APP_VERSION, APP_DATE, APP_CREDIT } from './version.js';
 
 const app = document.getElementById('app');
@@ -41,12 +41,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 
 function setupScreen() {
   ctx.setTitle('Kurulum gerekli', null);
-  main.replaceChildren(
-    h('div', { class: 'alert warn' }, 'Firebase ayarları henüz yapılmamış.'),
-    h('div', { class: 'card stack' },
-      h('p', { style: { margin: 0 } }, '1) Firebase Console\'da proje oluşturun.'),
-      h('p', { style: { margin: 0 } }, '2) public/js/firebase-config.js dosyasındaki YOUR_… değerlerini kendi proje bilgilerinizle değiştirin.'),
-      h('p', { style: { margin: 0 } }, '3) README.md içindeki adımları izleyin.')));
+  main.replaceChildren(h('div', { class: 'alert warn' }, 'Sunucu ayarları eksik. KURULUM.md dosyasına bakın.'));
 }
 
 function errorScreen(e) {
@@ -54,9 +49,7 @@ function errorScreen(e) {
   const code = e && e.code;
   main.replaceChildren(
     h('div', { class: 'alert err' },
-      code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation'
-        ? 'Firebase Authentication\'da "Anonim" giriş yöntemi etkin değil. Console > Authentication > Sign-in method bölümünden etkinleştirin.'
-        : 'Sunucuya bağlanılamadı: ' + ((e && (e.code || e.message)) || 'bilinmeyen hata')),
+      'Sunucuya bağlanılamadı: ' + ((e && (e.code || e.message)) || 'bilinmeyen hata')),
     h('button', { class: 'btn', onclick: () => location.reload() }, 'Yeniden dene'));
 }
 

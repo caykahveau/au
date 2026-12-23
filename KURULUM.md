@@ -1,37 +1,44 @@
-# Ankara Üniversitesi Çay-Kahve Sipariş - Kurulum
+# Ankara Üniversitesi Çay-Kahve Sipariş - Kurulum (kurum sunucusu)
 
-Arayüz kurumun web sunucusunda çalışır (derleme gerekmez). Giriş, veritabanı ve bildirim
-için Google Firebase kullanılır; veriler Firebase'de tutulur.
+Node.js + PostgreSQL. Firebase veya başka bir bulut veritabanı gerekmez; tüm veriler kurum sunucusunda kalır.
 
-## 1) Firebase (kurumun hesabıyla, boş yeni proje)
-1. console.firebase.google.com > Proje ekle.
-2. Authentication > Sign-in method: Anonymous ve Email/Password'u açın.
-3. Firestore Database > Create database (production mode).
-4. Web uygulaması ekleyin; `firebaseConfig` değerlerini `public/js/firebase-config.js` dosyasına yazın.
-   `ADMIN_EMAIL` alanı isteğe bağlıdır.
-5. Authentication > Settings > Authorized domains: kurum alan adını ekleyin.
-6. Authentication > Users > Add user ile yönetici hesabı açın. Firestore'da `admins`
-   koleksiyonuna, belge kimliği bu kullanıcının UID'si olan bir kayıt ekleyin (ör. role: "admin").
-7. `.firebaserc` içindeki YOUR_PROJECT_ID'yi değiştirin ve kuralları yayınlayın:
-   `npx firebase-tools login` ve `npx firebase-tools deploy --only firestore`
+## Gerekenler
+- Docker ve Docker Compose kurulu bir sunucu
+- Bir alan adı ve HTTPS sertifikası (bildirim ve ana ekrana ekleme için zorunlu)
 
-## 2) Web sunucusu
-- `public` klasörünün içeriğini sitenin kök veya alt klasörüne kopyalayın.
-- HTTPS zorunludur (bildirim ve ana ekrana ekleme için).
-- `sw.js`, `.js` ve `.css` dosyaları `Cache-Control: no-cache` ile sunulmalıdır.
-- `.webmanifest` türü `application/manifest+json` olmalıdır (IIS'te MIME türü eklenmelidir).
-- Kullanıcıların ağı gstatic.com, googleapis.com ve jsdelivr.net adreslerine erişebilmelidir.
+## Kurulum
+1. `cp .env.example .env` komutuyla dosyayı kopyalayıp üç değeri doldurun.
+2. `docker compose up -d --build`
+3. Ters vekil sunucuda HTTPS adresini `http://127.0.0.1:8080` adresine yönlendirin. nginx örneği:
 
-## 3) Arka plan bildirimi (isteğe bağlı)
-- Firebase Blaze planı gerekir.
-- Cloud Messaging > Web Push sertifikaları > anahtar çifti oluşturun; genel anahtarı
-  `firebase-config.js` içindeki `VAPID_KEY` alanına yazın.
-- `npm install --prefix functions` ve `npx firebase-tools deploy --only functions`
-- Firestore bölgesi europe-west1 değilse `PUSH_REGION` ortam değişkenini ayarlayın.
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+location /api/events {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+Alt klasörde yayınlanacaksa (ör. `/cay/`): `location /cay/ { proxy_pass http://127.0.0.1:8080/; }` (olay akışı için de aynı şekilde).
 
-## 4) İlk kullanım
-1. Yönetici girişi > Menü > "Başlangıç menüsünü yükle".
-2. Kişiler ve Görevliler'i ekleyin.
-3. QR kodlarını uygulama kurum adresinde açıkken üretin (bağlantı o adrese göre oluşur).
+4. Yönetici girişi yapın, **Menü > Başlangıç menüsünü yükle**, sonra kişileri ve görevlileri ekleyin.
+5. QR kodlarını uygulamayı kurum adresinden açarak üretin.
 
-Dosyaları güncellerken `public/sw.js` içindeki `CACHE` sürümünü artırın.
+## Bildirimler
+Anahtarlar ilk açılışta otomatik üretilir. Ekran kapalıyken bildirim, telefonun Google/Apple/Mozilla
+bildirim servisinden geçer (içerik şifrelidir); sunucunun bu servislere HTTPS ile çıkabilmesi gerekir.
+Yalnızca kurum içi ağ kullanılacaksa telefonların da bu servislere erişebilmesi gerekir.
+
+## Yedekleme
+`docker compose exec db pg_dump -U caykahve caykahve > yedek.sql`
+
+## Güncelleme
+Yeni dosyaları alın, `public/sw.js` içindeki `CACHE` sürümünün arttığından emin olun, `docker compose up -d --build`.
+
+## Bilinen sınırlar
+- Tek uygulama örneği olarak çalışır (birden fazla kopya desteklenmez).
+- Kurum tek girişi (LDAP/SSO) yoktur.

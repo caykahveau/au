@@ -1,7 +1,7 @@
 // Ortak veri yardımcıları: durumlar, varsayılan menü, sipariş oluşturma / güncelleme.
 import {
   auth, db, collection, doc, runTransaction, serverTimestamp, updateDoc, setDoc, writeBatch, getDoc
-} from './firebase.js';
+} from './api.js';
 import { dayKey } from './util.js';
 
 export const STATUS = {

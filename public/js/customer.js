@@ -3,7 +3,7 @@ import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell } from 
 import { drinkArt } from './drink-art.js';
 import {
   db, session, collection, doc, getDoc, onSnapshot, query, where
-} from './firebase.js';
+} from './api.js';
 import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
 import * as store from './store.js';
 import { cart, lineKey } from './store.js';

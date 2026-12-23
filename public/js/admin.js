@@ -3,7 +3,7 @@ import {
   auth, db, session, ADMIN_EMAIL, createStaffAccount, staffEmail, normalizeUsername, updatePassword,
   collection, doc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where,
   serverTimestamp, writeBatch, signInWithEmailAndPassword, signOut, deleteField, getDoc
-} from './firebase.js';
+} from './api.js';
 import {
   h, toast, modal, copyText, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
   minutesBetween, durText, toDate, beep, bell, redBell, soundOn, setSound, unlockAudio, resizeImage, avatar
@@ -1162,7 +1162,7 @@ async function exportExcel(orders, stats, from, to) {
   };
   const fname = `siparis-raporu_${from}_${to}`;
   try {
-    if (!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    if (!window.XLSX) await loadScript('vendor/xlsx.full.min.js');
     const wb = window.XLSX.utils.book_new();
     for (const [name, rows] of Object.entries(sheets)) {
       window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Veri': 'yok' }]), name);

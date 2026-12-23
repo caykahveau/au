@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: caykahve
+      POSTGRES_USER: caykahve
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env dosyasında DB_PASSWORD verin}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U caykahve"]
+      interval: 5s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://caykahve:${DB_PASSWORD}@db:5432/caykahve
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      TRUST_PROXY: "1"
+    ports: ["127.0.0.1:8080:8080"]
+volumes:
+  dbdata:
