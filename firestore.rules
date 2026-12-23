@@ -28,6 +28,15 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId));
     }
 
+    function myUserId() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId;
+    }
+
+    // Kullanıcı yalnızca kendi kayıtlı adıyla sipariş / çağrı gönderebilir (başkasının adı kullanılamaz)
+    function ownName(n) {
+      return n == get(/databases/$(database)/documents/users/$(myUserId())).data.name;
+    }
+
     function allowed() {
       return isAdmin() || isStaff() || isMember();
     }
@@ -55,7 +64,7 @@ service cloud.firestore {
         && d.dayKey is string && d.dayKey.size() == 10
         && d.customerType == 'user'
         && isMember() && d.userId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId
-        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60 && ownName(d.name)
         && d.items is list && d.items.size() > 0 && d.items.size() <= 30
         && (!('note' in d) || (d.note is string && d.note.size() <= 300))
         && (!('times' in d) || (d.times is map && d.times.size() == 0));
@@ -101,8 +110,9 @@ service cloud.firestore {
     }
 
     // ---------- Herkesin okuyabildiği, sadece yöneticinin yazabildiği veriler ----------
+    // Kullanıcı yalnızca kendi kaydını görür (diğer kişilerin adı, fotoğrafı, kullanıcı adı gizli)
     match /users/{id} {
-      allow read: if allowed();
+      allow read: if isAdmin() || isStaff() || (isMember() && id == myUserId());
       allow write: if isAdmin();
     }
     match /drinks/{id} {
@@ -137,7 +147,7 @@ service cloud.firestore {
         && d.status == 'open'
         && d.createdAt == request.time
         && d.customerType == 'user'
-        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60 && isMember() && ownName(d.name)
         && (!('message' in d) || (d.message is string && d.message.size() <= 100));
     }
 
@@ -179,6 +189,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.customerType == 'user'
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+        && isMember() && ownName(request.resource.data.name)
         && request.resource.data.dayKey is string && request.resource.data.dayKey.size() == 10
         && (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 100))
         && getAfter(/databases/$(database)/documents/calls/$(request.auth.uid)).data.get('logId', '') == logId;
@@ -212,6 +223,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.drinkName is string && request.resource.data.drinkName.size() <= 60
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+        && isMember() && ownName(request.resource.data.name)
         && request.resource.data.phone is string && request.resource.data.phone.matches('^[0-9]{10,13}$');
 
       allow update: if isAdmin();

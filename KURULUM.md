@@ -35,3 +35,11 @@ için Google Firebase kullanılır; veriler Firebase'de tutulur.
 3. Yönetim panelinde Kişiler sekmesinden her kullanıcıya 🔑 Hesap ile kullanıcı adı ve şifre tanımlayın.
 
 Dosyaları güncellerken `public/sw.js` içindeki `CACHE` sürümünü artırın.
+
+## 5) Güvenlik ayarları (Firebase Console, yayından önce)
+- Authentication > Settings > User actions: "Email enumeration protection" açık olsun.
+- Authentication > Settings > Password policy: en az 8 karakter zorunlu olsun.
+- Google Cloud Console > APIs & Services > Credentials: web API anahtarını yalnızca uygulamanın alan adlarıyla sınırlayın.
+- Yönetici hesabına uzun ve başka yerde kullanılmayan bir şifre verin.
+- Kendi web sunucunuzda barındırırsanız `firebase.json` içindeki güvenlik başlıklarını sunucuya da ekleyin.
+- İsteğe bağlı: App Check (ek kod gerektirir).

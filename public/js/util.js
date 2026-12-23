@@ -135,9 +135,10 @@ export function downloadBlob(blob, filename) {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-export function loadScript(src) {
+export function loadScript(src, integrity) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
+    if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; }
     s.src = src;
     s.onload = resolve;
     s.onerror = () => reject(new Error('Yüklenemedi: ' + src));

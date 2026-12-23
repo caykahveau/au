@@ -58,10 +58,17 @@ export const DEFAULT_DRINKS = [
   { category: 'Diğer', name: 'Su', icon: '💧' }
 ];
 
+// Güncel kayıtlı ad: güvenlik kuralı, gönderilen adın kayıtla aynı olmasını ister.
+async function currentName(identity) {
+  const s = await getDoc(doc(db, 'users', identity.userId));
+  return s.data()?.name || identity.name;
+}
+
 // Sipariş oluştur: günlük sayaçla artan sipariş numarası (işlem içinde).
 export async function placeOrder({ identity, items, note }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Oturum açılamadı');
+  const name = await currentName(identity);
   const key = dayKey();
   const counterRef = doc(db, 'counters', key);
   const orderRef = doc(collection(db, 'orders'));
@@ -75,7 +82,7 @@ export async function placeOrder({ identity, items, note }) {
       dayKey: key,
       customerType: identity.type,
       userId: identity.type === 'user' ? identity.userId : '',
-      name: identity.name,
+      name,
       ownerUid: user.uid,
       items,
       note: note || '',
@@ -96,7 +103,7 @@ export function setOrderStatus(orderId, status) {
 
 // ---------- Personel çağrısı ----------
 // Belge kimliği = çağıranın uid'i (kişi başına tek çağrı; kurallar tekrarı 30 sn / 5 dk ile sınırlar).
-export function callStaff({ identity, message }) {
+export async function callStaff({ identity, message }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Oturum açılamadı');
   const msg = String(message || '').trim().slice(0, 100);
@@ -105,7 +112,7 @@ export function callStaff({ identity, message }) {
   const logRef = doc(collection(db, 'callLog'));
   const base = {
     ownerUid: user.uid,
-    name: identity.name,
+    name: await currentName(identity),
     customerType: identity.type,
     ...(msg ? { message: msg } : {}),
     status: 'open',
@@ -151,14 +158,14 @@ export const prettyPhone = (v) => {
   return n.length === 11 ? `${n.slice(0, 4)} ${n.slice(4, 7)} ${n.slice(7, 9)} ${n.slice(9)}` : n;
 };
 
-export function requestStockAlert({ drink, identity, phone }) {
+export async function requestStockAlert({ drink, identity, phone }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Oturum açılamadı');
   return setDoc(doc(db, 'stockAlerts', `${user.uid}_${drink.id}`), {
     ownerUid: user.uid,
     drinkId: drink.id,
     drinkName: String(drink.name || '').slice(0, 60),
-    name: String(identity.name || '').slice(0, 60),
+    name: await currentName(identity),
     phone: normalizePhone(phone),
     status: 'waiting',
     createdAt: serverTimestamp()

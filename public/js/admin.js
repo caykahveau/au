@@ -177,9 +177,9 @@ function panel(main, startTab) {
         h('span', { class: 'muted', style: { alignSelf: 'center', padding: '0 10px', whiteSpace: 'nowrap' } },
           `${staffIcon(session.staffGender)} ${session.staffName}`),
         h('button', { class: 'tab', onclick: async () => {
-          const np = prompt('Yeni şifreniz (en az 6 karakter):');
+          const np = prompt('Yeni şifreniz (en az 8 karakter):');
           if (np == null) return;
-          if (np.length < 6) { toast('Şifre en az 6 karakter olmalı', 'err'); return; }
+          if (np.length < 8) { toast('Şifre en az 8 karakter olmalı', 'err'); return; }
           try { await updatePassword(auth.currentUser, np); toast('Şifre değiştirildi', 'ok'); } catch (e) {
             if (e.code === 'auth/requires-recent-login') toast('Çıkış yapıp tekrar girin, sonra yeniden deneyin', 'err', 5000);
             else errToast(e);
@@ -844,7 +844,7 @@ function usersTab(box) {
 
 function accountForm(u, all) {
   const name = h('input', { class: 'input', autocapitalize: 'none', required: true, value: u.username || '' });
-  const pass = h('input', { class: 'input', type: 'text', minlength: '6', required: true, placeholder: 'En az 6 karakter' });
+  const pass = h('input', { class: 'input', type: 'text', minlength: '8', required: true, placeholder: 'En az 8 karakter' });
   const form = h('form', {
     class: 'stack',
     onsubmit: async (e) => {
@@ -890,7 +890,7 @@ function renameUser(u) {
 function staffTab(box) {
   const nameInput = h('input', { class: 'input', placeholder: 'Görevli adı', maxlength: '40' });
   const userInput = h('input', { class: 'input', placeholder: 'Kullanıcı adı (örn: mehmet)', maxlength: '30', autocomplete: 'off', autocapitalize: 'none' });
-  const passInput = h('input', { class: 'input', type: 'text', placeholder: 'Geçici şifre (en az 6 karakter)', autocomplete: 'off' });
+  const passInput = h('input', { class: 'input', type: 'text', placeholder: 'Geçici şifre (en az 8 karakter)', autocomplete: 'off' });
   const genderSel = h('select', { class: 'input' }, h('option', { value: 'male' }, '👨‍🍳 Erkek'), h('option', { value: 'female' }, '👩‍🍳 Kadın'));
   const addBtn = h('button', { class: 'btn', type: 'submit' }, '+ Görevli ekle');
   const list = h('div', { class: 'list' });
@@ -904,7 +904,7 @@ function staffTab(box) {
     if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
       toast('Kullanıcı adı 3-30 karakter olmalı; harf, rakam, nokta, tire ve alt çizgi kullanılabilir', 'err', 5000); return;
     }
-    if (pass.length < 6) { toast('Şifre en az 6 karakter olmalı', 'err'); return; }
+    if (pass.length < 8) { toast('Şifre en az 8 karakter olmalı', 'err'); return; }
     addBtn.disabled = true;
     try {
       const uid = await createStaffAccount(staffEmail(username), pass);
@@ -1050,7 +1050,7 @@ async function exportExcel(orders, stats, from, to) {
   };
   const fname = `siparis-raporu_${from}_${to}`;
   try {
-    if (!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    if (!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw');
     const wb = window.XLSX.utils.book_new();
     for (const [name, rows] of Object.entries(sheets)) {
       window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Veri': 'yok' }]), name);
