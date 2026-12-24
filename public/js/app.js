@@ -1,7 +1,8 @@
 // Uygulama kabuğu ve yönlendirici (hash tabanlı).
 import { h, unlockAudio, toast } from './util.js';
-import { configured, whenReady, onSession, session } from './firebase.js';
+import { configured, whenReady, onSession, session, auth, signOut } from './firebase.js';
 import { loginView } from './login.js';
+import { lockView, needsUnlock } from './lock.js';
 import { APP_VERSION, APP_DATE, APP_CREDIT } from './version.js';
 
 const app = document.getElementById('app');
@@ -89,6 +90,11 @@ async function render() {
   if (!session.member && !session.isAdmin && !session.isStaff) {
     main.replaceChildren();
     loginView(main, ctx);
+    return;
+  }
+  if (session.member && needsUnlock(session.user.uid)) {
+    main.replaceChildren();
+    lockView(main, ctx, session.user.uid, { onUnlock: render, onPassword: () => signOut(auth).catch(console.error) });
     return;
   }
   // Yönetici ve görevli doğrudan panele gider

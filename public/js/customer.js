@@ -6,6 +6,7 @@ import {
 } from './firebase.js';
 import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
 import * as store from './store.js';
+import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
 
@@ -52,6 +53,19 @@ export function homeView(main, _args, ctx) {
       h('button', { class: 'btn sm ghost', type: 'button', onclick: changePassword }, 'Şifre değiştir'),
       h('button', { class: 'btn sm ghost', type: 'button', onclick: () => signOut(auth).catch(errToast) }, 'Çıkış')));
 
+  // Parmak iziyle kilit (yalnızca cihaz destekliyorsa görünür)
+  const lockBox = h('div');
+  const paintLock = () => {
+    const on = lockEnabled(session.user.uid);
+    lockBox.replaceChildren(h('button', { class: 'btn sm ghost', type: 'button', style: { width: '100%', marginBottom: '12px' }, onclick: async () => {
+      try {
+        if (on) { disableLock(session.user.uid); toast('Parmak izi kilidi kapatıldı', 'ok'); } else { await enableLock(session.user.uid, id.name); toast('Parmak izi kilidi açıldı', 'ok'); }
+      } catch (e) { console.warn(e); toast('Kilit açılamadı. Telefonunuzda ekran kilidi tanımlı olmalı.', 'err', 5000); }
+      paintLock();
+    } }, on ? '🔒 Parmak izi kilidi: Açık (kapat)' : '🔓 Parmak iziyle kilitle'));
+  };
+  lockSupported().then((ok) => { if (ok) paintLock(); });
+
   const special = importantDaysCard();
 
   // Sepette unutulan ürün varsa ana ekranda hatırlat
@@ -64,7 +78,7 @@ export function homeView(main, _args, ctx) {
   main.append(
     h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
     h('h2', { class: 'home-org' }, 'Ankara Üniversitesi'),
-    banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who,
+    banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who, lockBox,
     h('div', { class: 'stack' },
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, '☕'), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
