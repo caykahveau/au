@@ -398,8 +398,9 @@ body.is-offline .sticky-head { top: calc(96px + env(safe-area-inset-top, 0px)); 
 .presence-state { display: block; color: #64748b; }
 .presence-state.on { color: #15803d; font-weight: 700; }
 
-/* "Sipariş alındı" ekranı: ad öne çıkar */
+/* Misafir "sipariş alındı" ekranı: ad ve yer öne çıkar */
 .guest-name { font-size: 2rem; font-weight: 800; line-height: 1.15; margin: 6px 0 2px; overflow-wrap: anywhere; }
+.guest-place { font-size: 1.15rem; font-weight: 600; color: var(--brand); margin-bottom: 10px; overflow-wrap: anywhere; }
 
 /* Yönetici: çağrı geçmişi */
 .call-log .call-time { font-weight: 800; min-width: 48px; font-variant-numeric: tabular-nums; }
