@@ -61,7 +61,7 @@ exports.notifyNewOrder = onDocumentCreated({ document: 'orders/{id}', region: RE
   if (!o || o.status !== 'new') return;
   await push({
     title: `🔔 Yeni sipariş #${o.number}`,
-    body: `${o.name} — ${itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
+    body: `${o.name}${o.qrName ? ' · ' + o.qrName : ''} — ${itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
     tag: `order-${event.params.id}`,
     url: './#/admin/orders'
   });
@@ -76,8 +76,29 @@ exports.notifyCall = onDocumentWritten({ document: 'calls/{uid}', region: REGION
   if (!isNew) return;
   await push({
     title: '🛎️ Personel çağrısı',
-    body: `${after.name}${after.message ? ' — ' + after.message : ''}`.slice(0, 240),
+    body: `${after.name}${after.qrName ? ' · ' + after.qrName : ''}${after.message ? ' — ' + after.message : ''}`.slice(0, 240),
     tag: `call-${event.params.uid}-${after.createdAt ? after.createdAt.toMillis() : Date.now()}`,
     url: './#/admin/orders'
   });
+});
+
+// Yönetici, kişi ve görevli şifrelerini panelden değiştirir (tarayıcı başkasının şifresini değiştiremez).
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { getAuth } = require('firebase-admin/auth');
+
+exports.setUserPassword = onCall({ region: REGION }, async (request) => {
+  const caller = request.auth && request.auth.uid;
+  if (!caller || !(await db.doc(`admins/${caller}`).get()).exists) {
+    throw new HttpsError('permission-denied', 'Bu işlemi yalnızca yönetici yapabilir.');
+  }
+  const { uid, password } = request.data || {};
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9]{1,128}$/.test(uid) || typeof password !== 'string' || password.length < 6 || password.length > 128) {
+    throw new HttpsError('invalid-argument', 'Şifre en az 6 karakter olmalı.');
+  }
+  const [admin, member, staff] = await db.getAll(db.doc(`admins/${uid}`), db.doc(`members/${uid}`), db.doc(`staff/${uid}`));
+  if (admin.exists || !(member.exists || staff.exists)) {
+    throw new HttpsError('failed-precondition', 'Bu hesabın şifresi buradan değiştirilemez.');
+  }
+  await getAuth().updateUser(uid, { password });
+  return { ok: true };
 });
