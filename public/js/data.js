@@ -16,6 +16,12 @@ export const OPEN_STATUSES = ['new', 'preparing', 'ready'];
 
 export const dataOf = (snap) => ({ id: snap.id, ...snap.data({ serverTimestamps: 'estimate' }) });
 
+// Yönetici Ayarlar'dan değiştirmediyse kullanılan hazır çağrı cümleleri
+export const DEFAULT_CALL_PHRASES = ['Arkadaşlardan biri gelsin', 'Bardakları toplar mısınız?', 'Yardım lazım'];
+
+// Çay ocakları (yönetici Ayarlar'dan değiştirebilir). Kişi ve görevli bir ocağa bağlanır.
+export const DEFAULT_STATIONS = ['Makam Çay Ocağı', 'Yemekhane Çay Ocağı'];
+
 export const CATEGORY_ORDER = ['Çay', 'Kahve', 'Diğer'];
 export function categoryRank(c) {
   const i = CATEGORY_ORDER.indexOf(c);

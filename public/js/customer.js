@@ -4,7 +4,7 @@ import { drinkArt } from './drink-art.js';
 import {
   db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where
 } from './firebase.js';
-import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
+import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone, DEFAULT_CALL_PHRASES } from './data.js';
 import * as store from './store.js';
 import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
@@ -100,7 +100,6 @@ export function homeView(main, _args, ctx) {
 // ============================================================
 //  PERSONEL ÇAĞIR (zil + kısa mesaj)
 // ============================================================
-const QUICK_CALLS = ['Arkadaşlardan biri gelsin', 'Bardakları toplar mısınız?', 'Yardım lazım'];
 const CALL_COOLDOWN = 30 * 1000;       // kapanmış çağrıdan sonra
 const CALL_RESEND_OPEN = 5 * 60 * 1000; // cevapsız çağrıyı tekrar göndermek için
 
@@ -112,9 +111,13 @@ function callModal(id) {
   const info = h('div');
   const sendBtn = h('button', { class: 'btn big', type: 'button' });
   const cancelBtn = h('button', { class: 'btn sm ghost', type: 'button' }, 'Çağrıyı iptal et');
-  const chips = h('div', { class: 'chips' }, ...QUICK_CALLS.map((t) => h('button', {
-    class: 'chip', type: 'button', onclick: () => { input.value = t; input.focus(); }
-  }, t)));
+  const chips = h('div', { class: 'chips' });
+  const unsubPhrases = onSnapshot(doc(db, 'settings', 'app'), (s) => {
+    const list = (s.data() || {}).callPhrases;
+    chips.replaceChildren(...(Array.isArray(list) ? list : DEFAULT_CALL_PHRASES).map((t) => h('button', {
+      class: 'chip', type: 'button', onclick: () => { input.value = t; input.focus(); }
+    }, t)));
+  }, () => {});
 
   const ageMs = () => (call && call.createdAt ? Date.now() - toMs(call.createdAt) : Infinity);
   const toMs = (t) => (t && t.toMillis ? t.toMillis() : Date.now());
@@ -170,7 +173,7 @@ function callModal(id) {
   modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, redBell(30), 'Personel çağır'), h('div', { class: 'stack' },
     h('p', { class: 'muted', style: { margin: 0 } }, `${id.name}${id.qrName ? ' · ' + id.qrName : ''} olarak çağrılacak. Personelin ekranında zil çalar.`),
     info, chips, input, sendBtn, cancelBtn
-  ), { onClose: () => { clearInterval(tick); unsub(); } });
+  ), { onClose: () => { clearInterval(tick); unsub(); unsubPhrases(); } });
 }
 
 // ============================================================

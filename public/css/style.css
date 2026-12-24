@@ -394,7 +394,8 @@ body.is-offline .sticky-head { top: calc(96px + env(safe-area-inset-top, 0px)); 
 
 /* Yönetici: uygulamayı açık tutan görevliler */
 .presence { margin: 6px 0; padding: 8px 12px; border-radius: 10px; background: #e7f6ee; color: #14532d; font-size: .9rem; font-weight: 600; }
-.presence.none { background: #f1f5f4; color: #475569; font-weight: 500; }
+.presence.none { background: #dc2626; color: #fff; font-size: 1.5rem; font-weight: 900; line-height: 1.25; text-align: center; padding: 18px 14px; border: 3px solid #fecaca; animation: noStaffBlink 1s steps(2, jump-none) infinite; }
+@keyframes noStaffBlink { from { opacity: 1; } to { opacity: .25; } }
 .presence-state { display: block; color: #64748b; }
 .presence-state.on { color: #15803d; font-weight: 700; }
 

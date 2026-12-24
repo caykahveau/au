@@ -12,13 +12,26 @@ const db = getFirestore();
 const REGION = process.env.PUSH_REGION || 'europe-west1';
 
 // Yetkisi hâlâ geçerli olan jetonlar (pasife alınan görevlinin jetonu silinir).
-async function activeTokens() {
+// Kişinin bağlı olduğu çay ocağı ('' = herkese bildir)
+const DEFAULT_STATIONS = ['Makam Çay Ocağı', 'Yemekhane Çay Ocağı'];
+async function stationList() {
+  const list = (await db.doc('settings/app').get()).data()?.stations;
+  return Array.isArray(list) ? list : DEFAULT_STATIONS;
+}
+async function stationOf(userId) {
+  if (!userId) return '';
+  const name = (await db.doc(`users/${userId}`).get()).data()?.station;
+  return (await stationList()).includes(name) ? name : '';
+}
+
+async function activeTokens(station) {
   const snap = await db.collection('pushTokens').get();
   if (snap.empty) return [];
   const staffCache = new Map();
   const adminCache = new Map();
   const ok = [];
   const stale = [];
+  const stations = station ? await stationList() : [];
   for (const d of snap.docs) {
     const { uid, role } = d.data();
     let allowed = false;
@@ -26,17 +39,20 @@ async function activeTokens() {
       if (!adminCache.has(uid)) adminCache.set(uid, (await db.doc(`admins/${uid}`).get()).exists);
       allowed = adminCache.get(uid);
     } else {
-      if (!staffCache.has(uid)) { const s = await db.doc(`staff/${uid}`).get(); staffCache.set(uid, s.exists && s.data().active === true); }
+      if (!staffCache.has(uid)) { const s = await db.doc(`staff/${uid}`).get(); staffCache.set(uid, s.exists && s.data().active === true ? { station: s.data().station } : false); }
       allowed = staffCache.get(uid);
     }
-    (allowed ? ok : stale).push(d);
+    if (!allowed) { stale.push(d); continue; }
+    // Başka ocağın görevlisi: jeton silinmez, yalnızca bu bildirim gönderilmez
+    if (station && role !== 'admin' && stations.includes(allowed.station) && allowed.station !== station) continue;
+    ok.push(d);
   }
   await Promise.all(stale.map((d) => d.ref.delete().catch(() => {})));
   return ok.map((d) => d.id);
 }
 
-async function push({ title, body, tag, url }) {
-  const tokens = await activeTokens();
+async function push({ title, body, tag, url, station }) {
+  const tokens = await activeTokens(station);
   if (!tokens.length) return;
   // Yalnızca "data" gönderilir; bildirimi sw.js içindeki push olayı gösterir (ses, titreşim, tekrar uyarı).
   const res = await getMessaging().sendEachForMulticast({
@@ -60,6 +76,7 @@ exports.notifyNewOrder = onDocumentCreated({ document: 'orders/{id}', region: RE
   const o = event.data && event.data.data();
   if (!o || o.status !== 'new') return;
   await push({
+    station: await stationOf(o.userId),
     title: `🔔 Yeni sipariş #${o.number}`,
     body: `${o.name}${o.qrName ? ' · ' + o.qrName : ''} — ${itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
     tag: `order-${event.params.id}`,
@@ -74,7 +91,9 @@ exports.notifyCall = onDocumentWritten({ document: 'calls/{uid}', region: REGION
   // Yeni çağrı: belge yeni oluştu ya da önceki çağrı kapanıp yenisi açıldı (createdAt değişti)
   const isNew = !before || before.status !== 'open' || String(before.createdAt && before.createdAt.toMillis()) !== String(after.createdAt && after.createdAt.toMillis());
   if (!isNew) return;
+  const member = (await db.doc(`members/${event.params.uid}`).get()).data();
   await push({
+    station: await stationOf(member?.userId),
     title: '🛎️ Personel çağrısı',
     body: `${after.name}${after.qrName ? ' · ' + after.qrName : ''}${after.message ? ' — ' + after.message : ''}`.slice(0, 240),
     tag: `call-${event.params.uid}-${after.createdAt ? after.createdAt.toMillis() : Date.now()}`,

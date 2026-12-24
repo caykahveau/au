@@ -10,7 +10,7 @@ import {
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
-  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, answerCall, prettyPhone, normalizePhone
+  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
@@ -32,6 +32,14 @@ const presenceText = (p) => {
 async function dropPresence() {
   try { if (session.user) await deleteDoc(doc(db, 'presence', session.user.uid)); } catch { /* yoksay */ }
 }
+const stationList = (settings) => (Array.isArray(settings?.stations) ? settings.stations : DEFAULT_STATIONS);
+// Kişi / görevli için ocak seçimi (listeden silinmiş ocak "seçilmemiş" sayılır)
+const stationSelect = (stations, value, emptyText, label, save) => h('select', {
+  class: 'input', 'aria-label': label,
+  onchange: async (e) => {
+    try { await save(e.target.value || deleteField()); toast('Çay ocağı kaydedildi', 'ok'); } catch (err) { errToast(err); }
+  }
+}, h('option', { value: '' }, emptyText), stations.map((n) => h('option', { value: n, selected: n === value }, n)));
 const staffIcon = (g) => (g === 'female' ? '👩‍🍳' : g === 'male' ? '👨‍🍳' : '🧑‍🍳');
 
 export function adminView(main, [tab], ctx) {
@@ -73,8 +81,14 @@ function panel(main, startTab) {
   let presence = [];
   const renderPresence = () => {
     const open = presence.filter(presenceOpen).map((p) => p.name).sort((a, b) => String(a).localeCompare(String(b), 'tr'));
-    presBox.textContent = open.length ? `🧑‍🍳 Uygulamayı açık tutan görevli: ${open.join(', ')}` : '🧑‍🍳 Şu an uygulaması açık görevli yok';
-    presBox.classList.toggle('none', !open.length);
+    // Kişi bağlı olan her ocakta, o ocağa bakan (ya da ocağı seçilmemiş) açık bir görevli olmalı
+    const onStations = staffRows.filter((s) => s.active !== false && presence.some((p) => p.id === s.id && presenceOpen(p))).map((s) => valid(s.station));
+    const empty = open.length && !onStations.includes('')
+      ? stations.filter((n) => people.some((u) => u.station === n) && !onStations.includes(n)) : [];
+    presBox.textContent = !open.length ? '🧑‍🍳 Şu an uygulaması açık görevli yok'
+      : empty.length ? `🧑‍🍳 Açık görevli yok: ${empty.join(', ')}`
+      : `🧑‍🍳 Uygulamayı açık tutan görevli: ${open.join(', ')}`;
+    presBox.classList.toggle('none', !open.length || empty.length > 0);
   };
   const beat = () => {
     if (!session.isStaff || !session.user) return;
@@ -116,14 +130,38 @@ function panel(main, startTab) {
   // ---- Personel çağrıları (müşteri "Personel çağır" dediğinde zil + kısa mesaj) ----
   const CALL_STALE = 3 * 60 * 60 * 1000; // 3 saatten eski cevapsız çağrılar ne çalar ne gösterilir
   let openCalls = [];
+  let allCalls = [];
   let firstCalls = true;
   let unsubCalls = null;
 
+  // ---- Çay ocağı ayrımı: görevli yalnızca kendi ocağını görür ----
+  // Kişinin ya da görevlinin ocağı seçilmemişse sipariş herkese görünür (hiçbiri kaybolmasın). Yönetici hepsini görür.
+  let people = [];
+  let stations = DEFAULT_STATIONS;
+  let myStation = '';
+  const valid = (n) => (stations.includes(n) ? n : '');
+  const stationOf = (userId) => valid(people.find((u) => u.id === userId)?.station);
+  const stationOfName = (name) => { const m = people.filter((u) => u.name === name); return m.length === 1 ? valid(m[0].station) : ''; };
+  const sees = (station) => session.isAdmin || !station || !valid(myStation) || station === myStation;
+  const visible = (o) => sees(stationOf(o.userId));
+  const refilter = () => { renderCalls(); renderTabs(); subs.forEach((f) => f(todayOrders)); if (session.isAdmin) renderPresence(); };
+  const unsubPeople = onSnapshot(collection(db, 'users'), (snap) => { people = snap.docs.map(dataOf); refilter(); }, () => {});
+  const unsubStations = onSnapshot(doc(db, 'settings', 'app'), (s) => { stations = stationList(s.data()); refilter(); }, () => {});
+  const unsubMe = session.isStaff
+    ? onSnapshot(doc(db, 'staff', session.user.uid), (s) => { myStation = s.data()?.station || ''; refilter(); }, () => {})
+    : () => {};
+  let staffRows = [];
+  const unsubStaffRows = session.isAdmin
+    ? onSnapshot(collection(db, 'staff'), (snap) => { staffRows = snap.docs.map(dataOf); renderPresence(); }, () => {})
+    : () => {};
+
   function renderCalls() {
+    openCalls = allCalls.filter((c) => sees(stationOfName(c.name)));
     callBox.replaceChildren(...openCalls.map((c) => h('div', { class: 'call-row' },
       h('div', { class: 'call-txt' },
         h('b', {}, h('span', { class: 'bell' }, redBell(26)), ` ${c.name}${c.qrName ? ' · ' + c.qrName : ''}`),
         c.message ? h('div', { class: 'call-msg' }, c.message) : null,
+        stationOfName(c.name) ? h('div', { class: 'call-msg' }, `📍 ${stationOfName(c.name)}`) : null,
         h('small', {}, `${fmtTime(c.createdAt)} · ${durText(minutesBetween(c.createdAt, new Date()))} önce`)),
       h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
         e.currentTarget.disabled = true;
@@ -134,14 +172,15 @@ function panel(main, startTab) {
   function startCalls() {
     unsubCalls = onSnapshot(query(collection(db, 'calls'), where('status', '==', 'open')), (snap) => {
       const now = Date.now();
-      openCalls = snap.docs.map(dataOf)
+      allCalls = snap.docs.map(dataOf)
         .filter((c) => now - (toDate(c.createdAt)?.getTime() ?? now) < CALL_STALE)
         .sort((a, b) => (toDate(a.createdAt)?.getTime() ?? 0) - (toDate(b.createdAt)?.getTime() ?? 0));
-      let ring = firstCalls && openCalls.length > 0;
+      let ring = firstCalls && allCalls.some((c) => sees(stationOfName(c.name)));
       if (!firstCalls) {
         for (const ch of snap.docChanges()) {
           if ((ch.type === 'added' || ch.type === 'modified') && !ch.doc.metadata.hasPendingWrites) {
             const c = dataOf(ch.doc);
+            if (!sees(stationOfName(c.name))) continue;
             toast(h('span', {}, redBell(22, true), ` Personel çağrısı: ${c.name}${c.message ? ' — ' + c.message : ''}`), 'new', 8000);
             ring = true;
           }
@@ -156,10 +195,12 @@ function panel(main, startTab) {
   const P = {
     today: () => today,
     getToday: () => todayOrders,
-    watchToday(cb) { subs.add(cb); return () => subs.delete(cb); }
+    watchToday(cb) { subs.add(cb); return () => subs.delete(cb); },
+    visible,
+    stationOf
   };
 
-  function newCount() { return todayOrders.filter((o) => o.status === 'new').length; }
+  function newCount() { return todayOrders.filter((o) => o.status === 'new' && visible(o)).length; }
 
   function renderBanner() {
     const n = newCount();
@@ -215,7 +256,7 @@ function panel(main, startTab) {
         for (const ch of snap.docChanges()) {
           if (ch.type === 'added' && !ch.doc.metadata.hasPendingWrites) {
             const o = dataOf(ch.doc);
-            if (o.status === 'new') {
+            if (o.status === 'new' && visible(o)) {
               toast(`🔔 Yeni sipariş #${o.number} — ${o.name}`, 'new', 6000);
               if (soundOn()) beep();
             }
@@ -277,6 +318,7 @@ function panel(main, startTab) {
     clearInterval(alarmTimer);
     clearInterval(callTimer);
     if (unsubCalls) unsubCalls();
+    unsubPeople(); unsubStations(); unsubMe(); unsubStaffRows();
     clearInterval(titleTimer);
     clearInterval(presTimer);
     unsubPresence();
@@ -345,6 +387,7 @@ function ordersTab(box, P) {
     } catch (e) { errToast(e); }
   }
 
+  const mine = () => orders.filter(P.visible);
   const FILTERS = [['active', 'Aktif'], ['new', 'Yeni'], ['preparing', 'Hazırlanıyor'], ['ready', 'Hazır'], ['delivered', 'Teslim'], ['cancelled', 'İptal'], ['all', 'Tümü']];
 
   function matches(o) {
@@ -355,10 +398,10 @@ function ordersTab(box, P) {
 
   function render() {
     filters.replaceChildren(...FILTERS.map(([k, label]) => {
-      const n = orders.filter((o) => (k === 'all' ? true : k === 'active' ? OPEN_STATUSES.includes(o.status) : o.status === k)).length;
+      const n = mine().filter((o) => (k === 'all' ? true : k === 'active' ? OPEN_STATUSES.includes(o.status) : o.status === k)).length;
       return h('button', { class: 'chip' + (k === filter ? ' on' : ''), onclick: () => { filter = k; render(); } }, label, h('span', { class: 'n' }, n));
     }));
-    const shown = orders.filter(matches).sort((a, b) => {
+    const shown = mine().filter(matches).sort((a, b) => {
       const na = a.status === 'new' ? 0 : 1, nb = b.status === 'new' ? 0 : 1;
       if (na !== nb) return na - nb; // yeni siparişler her zaman en üstte
       const ta = a.createdAt?.toMillis?.() ?? 0, tb = b.createdAt?.toMillis?.() ?? 0;
@@ -372,7 +415,7 @@ function ordersTab(box, P) {
   function renderSummary() {
     const m = new Map();
     let total = 0;
-    for (const o of orders) {
+    for (const o of mine()) {
       if (o.status !== 'new' && o.status !== 'preparing') continue;
       for (const it of o.items || []) {
         const q = Number(it.qty) || 0;
@@ -406,6 +449,7 @@ function ordersTab(box, P) {
         avatar(o.name, o.customerType === 'user' ? photos[o.userId] : '', 40),
         h('span', { class: 'order-no' }, '#' + o.number),
         h('strong', {}, o.name),
+        session.isAdmin && P.stationOf(o.userId) ? h('span', { class: 'tag user' }, P.stationOf(o.userId)) : null,
         h('span', { class: 'order-time' }, fmtTime(o.createdAt))),
       h('ul', { class: 'items' }, (o.items || []).map((i) => h('li', {}, h('b', {}, `${i.qty} ×`), ' ', i.name,
         i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
@@ -820,6 +864,7 @@ function usersTab(box) {
     list);
 
   let accounts = new Map(); // userId -> giriş hesabı
+  let stations = DEFAULT_STATIONS;
   const render = () => {
     const users = current;
     list.replaceChildren(...(users.length ? users.map((u, i) => h('div', { class: 'item-row user-row' },
@@ -828,7 +873,8 @@ function usersTab(box) {
         h('button', { class: 'move-btn', type: 'button', disabled: i === users.length - 1, title: 'Aşağı taşı', 'aria-label': `${u.name} aşağı taşı`, onclick: () => move(u.id, 1) }, '▼')),
       h('div', { class: 'ico' },
         h('button', { class: 'avatar-btn', type: 'button', title: 'Fotoğraf ekle / değiştir', 'aria-label': 'Fotoğraf ekle veya değiştir', onclick: () => pickPhoto(u) }, avatar(u.name, u.photo, 40))),
-      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', { class: 'muted small' }, accounts.has(u.id) ? ` 🔑 ${accounts.get(u.id).username}` : ' Hesap yok')),
+      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', { class: 'muted small' }, accounts.has(u.id) ? ` 🔑 ${accounts.get(u.id).username || u.username || ''}` : ' Hesap yok'),
+        stationSelect(stations, u.station, '🫖 Ocak: hepsi görsün', `${u.name} çay ocağı`, (v) => updateDoc(doc(db, 'users', u.id), { station: v }))),
       h('div', { class: 'user-actions' },
       u.photo ? h('button', { class: 'icon-btn', 'aria-label': 'Fotoğrafı kaldır', title: 'Fotoğrafı kaldır', onclick: async () => {
         try { await updateDoc(doc(db, 'users', u.id), { photo: deleteField() }); toast('Fotoğraf kaldırıldı', 'ok'); } catch (e) { errToast(e); }
@@ -850,7 +896,8 @@ function usersTab(box) {
     current = sortUsers(snap.docs.map(dataOf));
     render();
   }, errToast);
-  return () => { unsubAccounts(); unsubList(); };
+  const unsubSt = onSnapshot(doc(db, 'settings', 'app'), (s) => { stations = stationList(s.data()); render(); }, () => {});
+  return () => { unsubAccounts(); unsubList(); unsubSt(); };
 }
 
 // Kişiye giriş hesabı tanımlar, yeniler veya kaldırır.
@@ -969,6 +1016,8 @@ function staffTab(box) {
 
   let staffRows = [];
   let pres = {};
+  let stations = DEFAULT_STATIONS;
+  const unsubSt = onSnapshot(doc(db, 'settings', 'app'), (s) => { stations = stationList(s.data()); renderStaff(); }, () => {});
   const unsubPres = onSnapshot(collection(db, 'presence'), (snap) => {
     pres = Object.fromEntries(snap.docs.map((d) => [d.id, dataOf(d)]));
     renderStaff();
@@ -988,7 +1037,8 @@ function staffTab(box) {
         }
       }, staffIcon(s.gender)),
       h('div', { class: 'txt' }, h('b', {}, s.name), h('span', { class: 'muted small' }, s.username || s.email || ''),
-        h('span', { class: 'small presence-state' + (presenceOpen(pres[s.id]) ? ' on' : '') }, presenceText(pres[s.id]))),
+        h('span', { class: 'small presence-state' + (presenceOpen(pres[s.id]) ? ' on' : '') }, presenceText(pres[s.id])),
+        stationSelect(stations, s.station, '🫖 Ocak: hepsini görür', `${s.name} çay ocağı`, (v) => updateDoc(doc(db, 'staff', s.id), { station: v }))),
       h('label', { class: 'switch', title: 'Aktif / Pasif' },
         h('input', { type: 'checkbox', checked: s.active !== false, onchange: async (e) => {
           try { await updateDoc(doc(db, 'staff', s.id), { active: e.target.checked }); } catch (err) { errToast(err); e.target.checked = !e.target.checked; }
@@ -999,7 +1049,7 @@ function staffTab(box) {
         try { await deleteDoc(doc(db, 'staff', s.id)); toast('Silindi', 'ok'); } catch (err) { errToast(err); }
       } }, '🗑'))) : [h('div', { class: 'empty' }, 'Henüz görevli yok. Yukarıdan ekleyin.')]));
   }
-  return () => { unsubPres(); unsubStaff(); clearInterval(presTick); };
+  return () => { unsubPres(); unsubStaff(); unsubSt(); clearInterval(presTick); };
 }
 
 // ============================================================
@@ -1126,6 +1176,22 @@ function settingsTab(box, P) {
     try { await setDoc(doc(db, 'settings', 'app'), { whatsapp: v }, { merge: true }); toast(v ? 'WhatsApp numarası kaydedildi' : 'WhatsApp düğmesi kapatıldı', 'ok'); } catch (e) { errToast(e); }
   };
 
+  const phraseInput = h('textarea', { class: 'input', rows: '6', placeholder: 'Her satıra bir cümle' });
+  const phraseSave = async () => {
+    const list = [...new Set(phraseInput.value.split('\n').map((t) => t.trim().slice(0, 100)).filter(Boolean))].slice(0, 12);
+    try {
+      await setDoc(doc(db, 'settings', 'app'), { callPhrases: list }, { merge: true });
+      phraseInput.value = list.join('\n');
+      toast(list.length ? `${list.length} çağrı cümlesi kaydedildi` : 'Hazır cümleler kaldırıldı', 'ok');
+    } catch (e) { errToast(e); }
+  };
+
+  const stationInput = h('textarea', { class: 'input', rows: '3', placeholder: 'Her satıra bir çay ocağı' });
+  const stationSave = async () => {
+    const list = [...new Set(stationInput.value.split('\n').map((t) => t.trim().slice(0, 40)).filter(Boolean))].slice(0, 10);
+    try { await setDoc(doc(db, 'settings', 'app'), { stations: list }, { merge: true }); stationInput.value = list.join('\n'); toast('Çay ocakları kaydedildi', 'ok'); } catch (e) { errToast(e); }
+  };
+
   const rowSwitch = (input, title, sub) => h('div', { class: 'item-row' },
     h('div', { class: 'txt' }, h('b', {}, title), h('span', { class: 'muted small' }, sub)),
     h('label', { class: 'switch' }, input, h('span', { class: 'slider' })));
@@ -1137,6 +1203,14 @@ function settingsTab(box, P) {
       h('b', {}, '💬 Çay ocağı WhatsApp numarası'),
       h('p', { class: 'muted small', style: { margin: 0 } }, 'Ülke koduyla, boşluksuz yazın (ör. 905321234567). Sipariş sonrası müşteriye "WhatsApp ile haber ver" düğmesi çıkar; mesajı müşteri gönderir. Boş bırakırsanız düğme görünmez.'),
       waInput, h('button', { class: 'btn alt', onclick: waSave }, 'Kaydet')),
+    h('div', { class: 'card stack' },
+      h('b', {}, '🫖 Çay ocakları'),
+      h('p', { class: 'muted small', style: { margin: 0 } }, 'Her satıra bir ocak. Bir ocağın adını değiştirirseniz o ocaktaki kişi ve görevlileri yeniden seçin.'),
+      stationInput, h('button', { class: 'btn alt', onclick: stationSave }, 'Ocakları kaydet')),
+    h('div', { class: 'card stack' },
+      h('b', {}, '🛎️ Çağrı cümleleri'),
+      h('p', { class: 'muted small', style: { margin: 0 } }, '"Personel çağır" ekranındaki hazır cümleler. Her satıra bir tane yazın (en fazla 12 cümle, her biri 100 karakter).'),
+      phraseInput, h('button', { class: 'btn alt', onclick: phraseSave }, 'Cümleleri kaydet')),
     h('div', { class: 'card stack' },
       h('b', {}, '🌙 Gün sonu'),
       h('p', { class: 'muted small', style: { margin: 0 } }, 'Siparişler gün bazında otomatik arşivlenir ve Siparişler / Raporlar sekmesinden tarihe göre incelenir. İsterseniz bugünden kalan açık (yeni, hazırlanıyor, hazır) siparişleri tek seferde "Teslim edildi" yapabilirsiniz.'),
@@ -1160,5 +1234,7 @@ function settingsTab(box, P) {
     settings = s.data() || {};
     openSwitch.checked = settings.orderingOpen !== false;
     if (document.activeElement !== waInput) waInput.value = settings.whatsapp || '';
+    if (document.activeElement !== stationInput) stationInput.value = stationList(settings).join('\n');
+    if (document.activeElement !== phraseInput) phraseInput.value = (Array.isArray(settings.callPhrases) ? settings.callPhrases : DEFAULT_CALL_PHRASES).join('\n');
   }, errToast);
 }
