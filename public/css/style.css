@@ -424,6 +424,25 @@ body.is-offline .sticky-head { top: calc(96px + env(safe-area-inset-top, 0px)); 
 .home-org { text-align: center; color: var(--brand); margin: 0 0 14px; }
 
 /* Öğle yemeği listesi */
-.lunch-day h3 { margin: 0 0 6px; font-size: 1.05rem; }
-.lunch-day ul { margin: 0; padding-left: 20px; line-height: 1.7; }
-.lunch-day.today { border: 3px solid var(--brand); }
+.lunch-day { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: 0 2px 8px rgba(16,35,61,.06); }
+.lunch-day summary { display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.lunch-day summary::-webkit-details-marker { display: none; }
+.lunch-day .date-tile { flex: none; width: 52px; height: 52px; border-radius: 14px; background: #e8f0fa; color: var(--brand); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.lunch-day .date-tile b { font-size: 1.3rem; }
+.lunch-day .date-tile small { font-size: .7rem; text-transform: uppercase; }
+.lunch-day .day-title { flex: 1; display: flex; flex-direction: column; }
+.lunch-day .day-title small { color: var(--muted); }
+.lunch-day .chevron { font-size: 1.3rem; color: var(--muted); transition: transform .2s; }
+.lunch-day[open] .chevron { transform: rotate(180deg); }
+.lunch-day ul { margin: 0; padding: 4px 14px; list-style: none; border-top: 1px solid var(--line); }
+.lunch-day li { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
+.lunch-day li + li { border-top: 1px dashed var(--line); }
+.lunch-day .dish-icon { flex: none; width: 46px; height: 46px; border-radius: 50%; background: #fdf3dc; display: grid; place-items: center; font-size: 25px; }
+.lunch-day .dish-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.lunch-day .kcal { flex: none; font-size: .75rem; color: var(--muted); background: var(--bg); border-radius: 99px; padding: 3px 9px; white-space: nowrap; }
+.lunch-day .lunch-total { text-align: right; padding: 9px 14px; background: #fdf3dc; font-weight: 700; }
+.lunch-day.today { border: 2px solid var(--brand); box-shadow: 0 6px 18px rgba(15,78,140,.22); }
+.lunch-day.today summary { background: linear-gradient(135deg, var(--brand), var(--brand-dark)); color: #fff; padding: 14px; }
+.lunch-day.today .date-tile { background: var(--accent); color: #10233d; }
+.lunch-day.today .day-title strong { font-size: 1.25rem; }
+.lunch-day.today .day-title small, .lunch-day.today .chevron { color: #fff; opacity: .9; }

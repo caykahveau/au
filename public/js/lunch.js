@@ -7,11 +7,47 @@ const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js
 const KEEP_DAYS = 90; // bundan eski günler yeni yüklemede silinir
 const ref = () => doc(db, 'settings', 'lunch');
 
-function dayCard(key, dishes) {
+// Yemek adına bakarak simge seçilir; eşleşme yoksa sıradaki yerine göre (çorba, ana yemek, yardımcı, tatlı)
+const ICONS = [
+  [/ÇORBA/, '🍲'], [/MEYVE/, '🍎'], [/AYRAN|SÜT$|KOMPOSTO|HOŞAF/, '🥛'], [/CACIK|YOĞURT/, '🥣'],
+  [/BAKLAVA|TATLI|BROWNIE|SÜTLAÇ|PUDİNG|HELVA|KADAYIF|REVANİ|PASTA$|KEK|PROFİTEROL|KAZANDİBİ|MUHALLEBİ|SUPANGLE|TRİLEÇE|AŞURE|DONDURMA/, '🍰'],
+  [/BALIK|HAMSİ|SOMON|LEVREK/, '🐟'], [/TAVUK|PİLİÇ|HİNDİ/, '🍗'], [/KÖFTE|KEBA[PB]|(^| )ET( |Lİ|$)|DÖNER|KAVURMA/, '🍖'],
+  [/PİLAV/, '🍚'], [/MAKARNA|SPAGET|ERİŞTE/, '🍝'], [/BÖREK|MANTI/, '🥟'], [/SALATA|SLAW|TURŞU/, '🥗']
+];
+const FALLBACK = ['🍲', '🍽️', '🥗', '🍮'];
+const icon = (name, i) => (ICONS.find(([re]) => re.test(name.toLocaleUpperCase('tr'))) || [])[1] || FALLBACK[i] || '🍴';
+
+// Tamamı büyük harfle yazılmış adlar okunaklı hale getirilir (yalnızca ekranda)
+function pretty(name) {
+  if (name !== name.toLocaleUpperCase('tr')) return name;
+  return name.toLocaleLowerCase('tr').replace(/(^|[\s/\-(])(\p{L})/gu, (_m, sep, c) => sep + c.toLocaleUpperCase('tr'));
+}
+
+function dishRow(text, i) {
+  const m = text.match(/^(.*?)\s*\(?\s*(\d+)\s*(?:kkal|kcal)\s*\)?\.?$/i);
+  const name = m ? m[1] : text;
+  return h('li', {},
+    h('span', { class: 'dish-icon', 'aria-hidden': 'true' }, icon(name, i)),
+    h('span', { class: 'dish-name' }, pretty(name)),
+    m ? h('span', { class: 'kcal' }, `${m[2]} kkal`) : '');
+}
+
+// open: kart açık mı; onToggle: kullanıcı açıp kapatınca haber verir
+function dayCard(key, dishes, open, onToggle) {
   const today = key === dayKey();
-  return h('article', { class: 'card lunch-day' + (today ? ' today' : '') },
-    h('h3', {}, fmtDay(key) + (today ? ' · Bugün' : '')),
-    h('ul', {}, dishes.map((d) => h('li', {}, d))));
+  const date = new Date(key + 'T12:00:00');
+  const part = (opts) => date.toLocaleDateString('tr-TR', opts);
+  const total = dishes.find((d) => /^Toplam:/i.test(d));
+  const food = dishes.filter((d) => d !== total);
+  return h('details', { class: 'lunch-day' + (today ? ' today' : ''), open, ontoggle: (e) => onToggle?.(e.target.open) },
+    h('summary', {},
+      h('span', { class: 'date-tile' }, h('b', {}, String(date.getDate())), h('small', {}, part({ month: 'short' }))),
+      h('span', { class: 'day-title' },
+        h('strong', {}, part({ weekday: 'long' })),
+        h('small', {}, today ? 'Bugünün menüsü' : food.map((d, i) => icon(d, i)).join(' '))),
+      h('span', { class: 'chevron', 'aria-hidden': 'true' }, '▾')),
+    h('ul', {}, food.map(dishRow)),
+    total ? h('div', { class: 'lunch-total' }, '🔥 ' + total) : '');
 }
 
 export function lunchView(main, _args, ctx) {
@@ -20,18 +56,20 @@ export function lunchView(main, _args, ctx) {
   main.append(list);
   let showPast = false;
   let days = {};
+  const opened = new Map(); // kullanıcının açıp kapattıkları; liste güncellenince korunur
   function render() {
     const today = dayKey();
+    const card = (k) => dayCard(k, days[k], opened.get(k) ?? k === today, (v) => opened.set(k, v));
     const keys = Object.keys(days).sort();
     const next = keys.filter((k) => k >= today);
     const past = keys.filter((k) => k < today).reverse();
-    const nodes = next.map((k) => dayCard(k, days[k]));
+    const nodes = next.map(card);
     if (!next.length) nodes.push(h('div', { class: 'empty' }, 'Güncel yemek listesi henüz yüklenmedi.'));
     else if (next[0] !== today) nodes.unshift(h('div', { class: 'muted' }, 'Bugün için liste yok.'));
     if (past.length) {
       nodes.push(h('button', { class: 'btn ghost', type: 'button', onclick: () => { showPast = !showPast; render(); } },
         showPast ? 'Geçmiş günleri gizle ▲' : `Geçmiş günleri göster (${past.length}) ▼`));
-      if (showPast) nodes.push(...past.map((k) => dayCard(k, days[k])));
+      if (showPast) nodes.push(...past.map(card));
     }
     list.replaceChildren(...nodes);
   }
@@ -98,7 +136,7 @@ export function lunchTab(box) {
         h('h3', { style: { margin: 0 } }, 'Önizleme: kontrol edip yayınlayın'),
         changed ? h('div', { class: 'alert warn' }, `${changed} günün mevcut listesi yenisiyle değiştirilecek.`) : '',
         skipped ? h('div', { class: 'alert warn' }, `Tarihi okunamayan ${skipped} satır atlandı.`) : '',
-        ...keys.map((k) => dayCard(k, days[k])), btn);
+        btn, ...keys.map((k) => dayCard(k, days[k], k === keys[0])));
     } catch (e) { console.error(e); fail('Dosya okunamadı: ' + (e.message || e)); }
   };
 
@@ -113,7 +151,7 @@ export function lunchTab(box) {
     const keys = Object.keys(current).filter((k) => k >= dayKey()).sort();
     published.replaceChildren(
       h('h3', { style: { margin: '12px 0 0' } }, `Yayındaki liste (bugünden itibaren ${keys.length} gün)`),
-      ...(keys.length ? keys.map((k) => h('div', { class: 'card stack' }, dayCard(k, current[k]),
+      ...(keys.length ? keys.map((k) => h('div', { class: 'stack' }, dayCard(k, current[k], false),
         h('button', { class: 'btn sm danger', type: 'button', onclick: async () => {
           if (!confirm(`${fmtDay(k)} listesi silinsin mi?`)) return;
           const { [k]: _gone, ...rest } = current;
