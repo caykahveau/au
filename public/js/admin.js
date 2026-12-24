@@ -74,21 +74,28 @@ function panel(main, startTab) {
   const body = h('div');
   const callBox = h('div', { class: 'call-box' });
   const pushBox = h('div');
-  const presBox = h('div', { class: 'presence' });
+  const presBox = h('div');
   main.append(h('div', { class: 'sticky-head' }, callBox, banner, pushBox, session.isAdmin ? presBox : null, tabsBar), body);
 
   // ---- Görevli varlığı ----
   let presence = [];
+  const loaded = {};
   const renderPresence = () => {
-    const open = presence.filter(presenceOpen).map((p) => p.name).sort((a, b) => String(a).localeCompare(String(b), 'tr'));
-    // Kişi bağlı olan her ocakta, o ocağa bakan (ya da ocağı seçilmemiş) açık bir görevli olmalı
-    const onStations = staffRows.filter((s) => s.active !== false && presence.some((p) => p.id === s.id && presenceOpen(p))).map((s) => valid(s.station));
-    const empty = open.length && !onStations.includes('')
-      ? stations.filter((n) => people.some((u) => u.station === n) && !onStations.includes(n)) : [];
-    presBox.textContent = !open.length ? '🧑‍🍳 Şu an uygulaması açık görevli yok'
-      : empty.length ? `🧑‍🍳 Açık görevli yok: ${empty.join(', ')}`
-      : `🧑‍🍳 Uygulamayı açık tutan görevli: ${open.join(', ')}`;
-    presBox.classList.toggle('none', !open.length || empty.length > 0);
+    if (!loaded.presence || !loaded.staff || !loaded.people) return; // veriler gelmeden yanlış uyarı gösterme
+    const openRows = presence.filter(presenceOpen);
+    const row = (ok, text) => h('div', { class: 'presence' + (ok ? '' : ' none') }, text);
+    const names = (list) => list.map((p) => p.name).sort((a, b) => String(a).localeCompare(String(b), 'tr')).join(', ');
+    const ocakOf = (p) => valid(staffRows.find((s) => s.id === p.id)?.station);
+    // Her ocak kendi satırında: ocağı seçilmemiş görevli bütün ocaklara bakar
+    const used = stations.filter((n) => people.some((u) => u.station === n) || staffRows.some((s) => s.active !== false && s.station === n));
+    if (!used.length) {
+      presBox.replaceChildren(row(openRows.length, openRows.length ? `🧑‍🍳 Uygulamayı açık tutan görevli: ${names(openRows)}` : '🧑‍🍳 Şu an uygulaması açık görevli yok'));
+      return;
+    }
+    presBox.replaceChildren(...used.map((n) => {
+      const here = openRows.filter((p) => { const o = ocakOf(p); return !o || o === n; });
+      return row(here.length, here.length ? `🟢 ${n}: açık (${names(here)})` : `🧑‍🍳 ${n}: açık görevli yok`);
+    }));
   };
   const beat = () => {
     if (!session.isStaff || !session.user) return;
@@ -97,7 +104,7 @@ function panel(main, startTab) {
     }).catch(() => {});
   };
   const unsubPresence = session.isAdmin
-    ? onSnapshot(collection(db, 'presence'), (snap) => { presence = snap.docs.map(dataOf); renderPresence(); }, () => {})
+    ? onSnapshot(collection(db, 'presence'), (snap) => { presence = snap.docs.map(dataOf); loaded.presence = true; renderPresence(); }, () => {})
     : () => {};
   const presTimer = setInterval(() => { if (session.isStaff) beat(); else if (session.isAdmin) renderPresence(); }, session.isAdmin ? 30000 : 60000);
 
@@ -145,14 +152,14 @@ function panel(main, startTab) {
   const sees = (station) => session.isAdmin || !station || !valid(myStation) || station === myStation;
   const visible = (o) => sees(stationOf(o.userId));
   const refilter = () => { renderCalls(); renderTabs(); subs.forEach((f) => f(todayOrders)); if (session.isAdmin) renderPresence(); };
-  const unsubPeople = onSnapshot(collection(db, 'users'), (snap) => { people = snap.docs.map(dataOf); refilter(); }, () => {});
+  const unsubPeople = onSnapshot(collection(db, 'users'), (snap) => { people = snap.docs.map(dataOf); loaded.people = true; refilter(); }, () => {});
   const unsubStations = onSnapshot(doc(db, 'settings', 'app'), (s) => { stations = stationList(s.data()); refilter(); }, () => {});
   const unsubMe = session.isStaff
     ? onSnapshot(doc(db, 'staff', session.user.uid), (s) => { myStation = s.data()?.station || ''; refilter(); }, () => {})
     : () => {};
   let staffRows = [];
   const unsubStaffRows = session.isAdmin
-    ? onSnapshot(collection(db, 'staff'), (snap) => { staffRows = snap.docs.map(dataOf); renderPresence(); }, () => {})
+    ? onSnapshot(collection(db, 'staff'), (snap) => { staffRows = snap.docs.map(dataOf); loaded.staff = true; renderPresence(); }, () => {})
     : () => {};
 
   function renderCalls() {
