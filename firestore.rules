@@ -21,20 +21,14 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('active', false) == true;
     }
 
-    // Kullanıcı: /members/{uid} kaydı olan ve kişisi silinmemiş hesap
+    // Kişi: yöneticinin /members/{uid} kaydı açtığı kullanıcı
     function isMember() {
       return signedIn()
-        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
-        && exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId));
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid));
     }
 
-    function allowed() {
-      return isAdmin() || isStaff() || isMember();
-    }
-
-    match /members/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow write: if isAdmin();
+    function isAllowed() {
+      return isMember() || isStaff() || isAdmin();
     }
 
     // Sipariş alımı yönetici tarafından kapatılmış mı?
@@ -45,7 +39,7 @@ service cloud.firestore {
 
     function validNewOrder() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['number', 'dayKey', 'customerType', 'userId', 'name',
+      return d.keys().hasOnly(['number', 'dayKey', 'customerType', 'userId', 'name', 'qrId', 'qrName',
                                'ownerUid', 'items', 'note', 'status', 'createdAt', 'times'])
         && d.keys().hasAll(['number', 'dayKey', 'customerType', 'name', 'ownerUid', 'items', 'status', 'createdAt'])
         && d.ownerUid == request.auth.uid
@@ -54,7 +48,8 @@ service cloud.firestore {
         && d.number is int && d.number > 0
         && d.dayKey is string && d.dayKey.size() == 10
         && d.customerType == 'user'
-        && isMember() && d.userId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId
+        && isMember()
+        && d.userId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId
         && d.name is string && d.name.size() > 0 && d.name.size() <= 60
         && d.items is list && d.items.size() > 0 && d.items.size() <= 30
         && (!('note' in d) || (d.note is string && d.note.size() <= 300))
@@ -63,14 +58,20 @@ service cloud.firestore {
 
     // ---------- Yönetici kayıtları ----------
     match /admins/{uid} {
-      allow read: if allowed() && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false; // sadece Firebase Console'dan eklenir
+    }
+
+    // ---------- Kişi giriş hesapları ----------
+    match /members/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
     }
 
     // ---------- Görevli kayıtları ----------
     // Görevli kendi kaydını okur (rol kontrolü için), yönetici hepsini okuyup yazar.
     match /staff/{uid} {
-      allow read: if allowed() && (request.auth.uid == uid || isAdmin());
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow write: if isAdmin();
     }
 
@@ -83,7 +84,7 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 60
         && request.resource.data.visible is bool
         && request.resource.data.lastSeen == request.time;
-      allow delete: if isAdmin() || (allowed() && request.auth.uid == uid);
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
     }
 
     // ---------- Arka plan bildirim jetonları (cihaz başına bir belge; belge kimliği = FCM jetonu) ----------
@@ -97,30 +98,30 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 60
         && request.resource.data.ua is string && request.resource.data.ua.size() <= 120
         && request.resource.data.updatedAt == request.time;
-      allow delete: if isAdmin() || (allowed() && resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
     }
 
     // ---------- Herkesin okuyabildiği, sadece yöneticinin yazabildiği veriler ----------
     match /users/{id} {
-      allow read: if allowed();
+      allow read: if isAllowed();
       allow write: if isAdmin();
     }
     match /drinks/{id} {
-      allow read: if allowed();
+      allow read: if isAllowed();
       allow write: if isAdmin();
     }
     match /settings/{id} {
-      allow read: if allowed();
+      allow read: if isAllowed();
       allow write: if isAdmin();
     }
 
     // ---------- Günlük sipariş sayacı (sipariş numarası için) ----------
     match /counters/{day} {
-      allow read: if allowed();
-      allow create: if allowed()
+      allow read: if isAllowed();
+      allow create: if isAllowed()
         && request.resource.data.keys().hasOnly(['n'])
         && request.resource.data.n == 1;
-      allow update: if allowed()
+      allow update: if isAllowed()
         && request.resource.data.keys().hasOnly(['n'])
         && request.resource.data.n == resource.data.n + 1;
       allow delete: if isAdmin();
@@ -131,29 +132,31 @@ service cloud.firestore {
     // Yeni çağrı: önceki kapanmışsa 30 sn sonra, kapanmamışsa (cevapsız) 5 dk sonra tekrar gönderilebilir.
     function validCall() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['ownerUid', 'name', 'customerType', 'message', 'status', 'createdAt', 'logId'])
+      return d.keys().hasOnly(['ownerUid', 'name', 'customerType', 'qrName', 'message', 'status', 'createdAt', 'logId'])
         && d.keys().hasAll(['ownerUid', 'name', 'customerType', 'status', 'createdAt'])
         && d.ownerUid == request.auth.uid
         && d.status == 'open'
         && d.createdAt == request.time
         && d.customerType == 'user'
+        && isMember()
         && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && (!('qrName' in d) || (d.qrName is string && d.qrName.size() <= 60))
         && (!('message' in d) || (d.message is string && d.message.size() <= 100));
     }
 
     match /calls/{uid} {
-      allow read: if isAdmin() || isStaff() || (allowed() && request.auth.uid == uid);
+      allow read: if isAdmin() || isStaff() || (signedIn() && request.auth.uid == uid);
 
-      allow create: if allowed() && request.auth.uid == uid && validCall();
+      allow create: if signedIn() && request.auth.uid == uid && validCall();
 
       allow update: if
         // çağıran: yeni çağrı gönderir (önceki kapandıysa 30 sn, cevapsızsa 5 dk sonra)
-        (allowed() && request.auth.uid == uid && validCall()
+        (signedIn() && request.auth.uid == uid && validCall()
           && ((resource.data.status in ['done', 'cancelled']
                 && request.time > resource.data.createdAt + duration.value(30, 's'))
               || request.time > resource.data.createdAt + duration.value(5, 'm')))
         // çağıran: açık çağrısını iptal eder
-        || (allowed() && request.auth.uid == uid
+        || (signedIn() && request.auth.uid == uid
           && resource.data.status == 'open'
           && request.resource.data.status == 'cancelled'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
@@ -171,8 +174,8 @@ service cloud.firestore {
     match /callLog/{logId} {
       allow read: if isAdmin() || isStaff();
 
-      allow create: if allowed()
-        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'customerType', 'message', 'dayKey', 'status', 'createdAt'])
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'customerType', 'qrName', 'message', 'dayKey', 'status', 'createdAt'])
         && request.resource.data.keys().hasAll(['ownerUid', 'name', 'customerType', 'dayKey', 'status', 'createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.status == 'open'
@@ -180,6 +183,7 @@ service cloud.firestore {
         && request.resource.data.customerType == 'user'
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
         && request.resource.data.dayKey is string && request.resource.data.dayKey.size() == 10
+        && (!('qrName' in request.resource.data) || (request.resource.data.qrName is string && request.resource.data.qrName.size() <= 60))
         && (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 100))
         && getAfter(/databases/$(database)/documents/calls/$(request.auth.uid)).data.get('logId', '') == logId;
 
@@ -190,7 +194,7 @@ service cloud.firestore {
           && request.resource.data.status == 'done'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt', 'handledBy']))
         // çağıran: açık çağrısını iptal eder
-        || (allowed() && resource.data.ownerUid == request.auth.uid
+        || (signedIn() && resource.data.ownerUid == request.auth.uid
           && resource.data.status == 'open'
           && request.resource.data.status == 'cancelled'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']));
@@ -202,9 +206,9 @@ service cloud.firestore {
     // Belge kimliği = "<uid>_<içecekId>": kişi başına içecek başına tek kayıt olur (spam birikmez).
     // Kişi kendi kaydını yazar/okur; telefonu yalnızca yönetici görür ve "haber verildi" yapar.
     match /stockAlerts/{alertId} {
-      allow read: if isAdmin() || (allowed() && resource.data.ownerUid == request.auth.uid);
+      allow read: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
 
-      allow create, update: if allowed()
+      allow create, update: if isMember()
         && request.resource.data.keys().hasOnly(['ownerUid', 'drinkId', 'drinkName', 'name', 'phone', 'status', 'createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
         && alertId == request.auth.uid + '_' + request.resource.data.drinkId
@@ -215,16 +219,16 @@ service cloud.firestore {
         && request.resource.data.phone is string && request.resource.data.phone.matches('^[0-9]{10,13}$');
 
       allow update: if isAdmin();
-      allow delete: if isAdmin() || (allowed() && resource.data.ownerUid == request.auth.uid);
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 
     // ---------- Siparişler ----------
     match /orders/{orderId} {
       // Yönetici ve görevli hepsini, diğerleri yalnızca kendi siparişlerini görür
       allow read: if isAdmin() || isStaff()
-        || (allowed() && resource.data.ownerUid == request.auth.uid);
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
 
-      allow create: if allowed() && orderingOpen() && validNewOrder();
+      allow create: if signedIn() && orderingOpen() && validNewOrder();
 
       // Yönetici her şeyi güncelleyebilir.
       // Görevli yalnızca durumu (status) ve zaman damgalarını (times) değiştirebilir.
@@ -233,7 +237,7 @@ service cloud.firestore {
         || (isStaff()
             && request.resource.data.status in ['new', 'preparing', 'ready', 'delivered', 'cancelled']
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times']))
-        || (allowed()
+        || (signedIn()
             && resource.data.ownerUid == request.auth.uid
             && resource.data.status == 'new'
             && request.resource.data.status == 'cancelled'

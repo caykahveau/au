@@ -5,7 +5,7 @@ için Google Firebase kullanılır; veriler Firebase'de tutulur.
 
 ## 1) Firebase (kurumun hesabıyla, boş yeni proje)
 1. console.firebase.google.com > Proje ekle.
-2. Authentication > Sign-in method: Email/Password'u açın. Anonymous kapalı kalsın.
+2. Authentication > Sign-in method: Email/Password'u açın.
 3. Firestore Database > Create database (production mode).
 4. Web uygulaması ekleyin; `firebaseConfig` değerlerini `public/js/firebase-config.js` dosyasına yazın.
    `ADMIN_EMAIL` alanı isteğe bağlıdır.
@@ -32,6 +32,6 @@ için Google Firebase kullanılır; veriler Firebase'de tutulur.
 ## 4) İlk kullanım
 1. Yönetici girişi > Menü > "Başlangıç menüsünü yükle".
 2. Kişiler ve Görevliler'i ekleyin.
-3. Yönetim panelinde Kişiler sekmesinden her kullanıcıya 🔑 Hesap ile kullanıcı adı ve şifre tanımlayın.
+3. Yönetim > Kişiler'de her kişiye “Hesap” düğmesiyle kullanıcı adı ve şifre tanımlayın.
 
 Dosyaları güncellerken `public/sw.js` içindeki `CACHE` sürümünü artırın.
