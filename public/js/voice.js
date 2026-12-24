@@ -1,4 +1,4 @@
-// Bas konuş ile sipariş: düğme basılıyken dinler, bırakınca siparişi listeler; tamamı anlaşıldıysa sipariş hemen gönderilir, değilse onaya kalır.
+// Sesle sipariş: düğmeye dokununca dinler, anladığını listeler; kullanıcı "Gönder"e basınca sipariş gider.
 import { h, toast, intercom } from './util.js';
 import { db, collection, onSnapshot, doc } from './firebase.js';
 import { dataOf, sortDrinks, placeOrder } from './data.js';
@@ -76,9 +76,10 @@ export function voiceView(main, _args, ctx) {
   async function understand(text) {
     await menuReady;
     if (!alive) return;
-    const res = parseOrder(text, available());
+    const res = parseOrder(text, drinks);
+    if (res.ambiguous) return showListen(`“${res.ambiguous} şekerli” iki anlama gelebilir. “${res.ambiguous} çay bir şekerli” ya da “bir çay ${res.ambiguous} şekerli” deyin.`);
     if (res.negative) return showListen('Yalnızca istediklerinizi söyleyin. Örnek: “iki çay bir sade kahve”.');
-    if (!res.lines.length) return showListen(`“${text}” anlaşılamadı ya da menüde/stokta yok. Tekrar söyleyin.`);
+    if (!res.lines.length) return showListen(res.unknown.some((u) => u.includes('stokta yok')) ? `${res.unknown.join(', ')}.` : `“${text}” anlaşılamadı ya da menüde yok. Tekrar söyleyin.`);
     lines = res.lines.map((l) => ({ ...l, option: l.option || firstOption(l.drink) }));
     typed.value = '';
     showReview(text, res.unknown);
