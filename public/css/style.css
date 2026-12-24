@@ -136,6 +136,14 @@ label.field { display: grid; gap: 6px; font-weight: 600; font-size: .95rem; }
   flex: 1 0 auto; text-align: center; border: 0; background: transparent; color: var(--text);
   padding: 9px 16px; border-radius: 13px; font-weight: 700; cursor: pointer; min-height: 42px;
 }
+.chip-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.chip-row .chips { flex: 1; min-width: 0; }
+.chip-arrow { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .chip-arrow { display: block; flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--brand); color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+  .chip-arrow:disabled { opacity: .3; cursor: default; }
+  .chip-arrow[hidden] { display: none; }
+}
 .chip.on { background: var(--brand); color: #fff; box-shadow: 0 2px 6px rgba(15,78,140,.4); }
 .chip .n { opacity: .75; font-weight: 600; margin-left: 4px; }
 

@@ -112,11 +112,32 @@ function callModal(id) {
   const sendBtn = h('button', { class: 'btn big', type: 'button' });
   const cancelBtn = h('button', { class: 'btn sm ghost', type: 'button' }, 'Çağrıyı iptal et');
   const chips = h('div', { class: 'chips' });
+  // Bilgisayarda fareyle kaydırma: ok düğmeleri ve tekerlek (telefonda parmakla kayar, oklar gizlidir)
+  const arrow = (dir, sign, label) => h('button', {
+    class: 'chip-arrow', type: 'button', 'aria-label': label,
+    onclick: () => chips.scrollBy({ left: sign * chips.clientWidth * 0.7, behavior: 'smooth' })
+  }, dir);
+  const prevBtn = arrow('‹', -1, 'Sola kaydır');
+  const nextBtn = arrow('›', 1, 'Sağa kaydır');
+  const phraseRow = h('div', { class: 'chip-row' }, prevBtn, chips, nextBtn);
+  const paintArrows = () => {
+    const over = chips.scrollWidth > chips.clientWidth + 1;
+    prevBtn.hidden = nextBtn.hidden = !over;
+    prevBtn.disabled = chips.scrollLeft <= 1;
+    nextBtn.disabled = chips.scrollLeft + chips.clientWidth >= chips.scrollWidth - 1;
+  };
+  chips.addEventListener('scroll', paintArrows);
+  chips.addEventListener('wheel', (e) => {
+    if (chips.scrollWidth <= chips.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    chips.scrollLeft += e.deltaY;
+  }, { passive: false });
   const unsubPhrases = onSnapshot(doc(db, 'settings', 'app'), (s) => {
     const list = (s.data() || {}).callPhrases;
     chips.replaceChildren(...(Array.isArray(list) ? list : DEFAULT_CALL_PHRASES).map((t) => h('button', {
       class: 'chip', type: 'button', onclick: () => { input.value = t; input.focus(); }
     }, t)));
+    requestAnimationFrame(paintArrows);
   }, () => {});
 
   const ageMs = () => (call && call.createdAt ? Date.now() - toMs(call.createdAt) : Infinity);
@@ -172,7 +193,7 @@ function callModal(id) {
 
   modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, redBell(30), 'Personel çağır'), h('div', { class: 'stack' },
     h('p', { class: 'muted', style: { margin: 0 } }, `${id.name}${id.qrName ? ' · ' + id.qrName : ''} olarak çağrılacak. Personelin ekranında zil çalar.`),
-    info, chips, input, sendBtn, cancelBtn
+    info, phraseRow, input, sendBtn, cancelBtn
   ), { onClose: () => { clearInterval(tick); unsub(); unsubPhrases(); } });
 }
 
