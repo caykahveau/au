@@ -14,6 +14,7 @@ import {
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
+import { lunchTab } from './lunch.js';
 
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
 const baseUrl = () => location.href.split('#')[0];
@@ -54,7 +55,7 @@ export function adminView(main, [tab], ctx) {
 // ============================================================
 const TABS = [
   ['orders', '🧾 Siparişler'], ['menu', '☕ Menü'], ['users', '👥 Kişiler'],
-  ['calls', '🛎️ Çağrılar'], ['alerts', '🔔 Haber Ver'], ['reports', '📊 Raporlar'], ['staff', '🧑‍🍳 Görevliler'], ['settings', '⚙️ Ayarlar']
+  ['calls', '🛎️ Çağrılar'], ['alerts', '🔔 Haber Ver'], ['lunch', '🍽️ Yemek Listesi'], ['reports', '📊 Raporlar'], ['staff', '🧑‍🍳 Görevliler'], ['settings', '⚙️ Ayarlar']
 ];
 // Görevli yalnızca Siparişler sekmesini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
 const STAFF_TABS = TABS.filter(([k]) => k === 'orders');
@@ -249,7 +250,7 @@ function panel(main, startTab) {
   function mountTab() {
     if (tabCleanup) { try { tabCleanup(); } catch (e) { console.error(e); } tabCleanup = null; }
     body.replaceChildren();
-    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab }[current];
+    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: lunchTab }[current];
     tabCleanup = fn(body, P) || null;
   }
 

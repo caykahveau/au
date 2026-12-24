@@ -1,0 +1,123 @@
+// Öğle yemeği listesi: kullanıcı ekranı ve yöneticinin Excel'den yükleme sekmesi. Veri /settings/lunch belgesinde.
+import { h, toast, dayKey, addDays, fmtDay, loadScript } from './util.js';
+import { db, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from './firebase.js';
+import { parseLunch } from './lunch-parse.js';
+
+const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+const KEEP_DAYS = 90; // bundan eski günler yeni yüklemede silinir
+const ref = () => doc(db, 'settings', 'lunch');
+
+function dayCard(key, dishes) {
+  const today = key === dayKey();
+  return h('article', { class: 'card lunch-day' + (today ? ' today' : '') },
+    h('h3', {}, fmtDay(key) + (today ? ' · Bugün' : '')),
+    h('ul', {}, dishes.map((d) => h('li', {}, d))));
+}
+
+export function lunchView(main, _args, ctx) {
+  ctx.setTitle('Öğle yemeği', '#/');
+  const list = h('div', { class: 'stack' }, h('div', { class: 'spinner' }, 'Yükleniyor…'));
+  main.append(list);
+  let showPast = false;
+  let days = {};
+  function render() {
+    const today = dayKey();
+    const keys = Object.keys(days).sort();
+    const next = keys.filter((k) => k >= today);
+    const past = keys.filter((k) => k < today).reverse();
+    const nodes = next.map((k) => dayCard(k, days[k]));
+    if (!next.length) nodes.push(h('div', { class: 'empty' }, 'Güncel yemek listesi henüz yüklenmedi.'));
+    else if (next[0] !== today) nodes.unshift(h('div', { class: 'muted' }, 'Bugün için liste yok.'));
+    if (past.length) {
+      nodes.push(h('button', { class: 'btn ghost', type: 'button', onclick: () => { showPast = !showPast; render(); } },
+        showPast ? 'Geçmiş günleri gizle ▲' : `Geçmiş günleri göster (${past.length}) ▼`));
+      if (showPast) nodes.push(...past.map((k) => dayCard(k, days[k])));
+    }
+    list.replaceChildren(...nodes);
+  }
+  return onSnapshot(ref(), (s) => { days = s.data()?.days || {}; render(); },
+    () => list.replaceChildren(h('div', { class: 'alert err' }, 'Yemek listesi yüklenemedi.')));
+}
+
+// ---------- Yönetici sekmesi ----------
+async function readRows(file) {
+  if (!window.XLSX) await loadScript(XLSX_URL);
+  const isCsv = /\.csv$/i.test(file.name);
+  const wb = isCsv ? window.XLSX.read(await file.text(), { type: 'string', raw: true }) : window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  // Bütün sayfalar okunur (ör. her hafta ayrı sayfa)
+  return wb.SheetNames.flatMap((n) => window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }));
+}
+
+async function downloadTemplate() {
+  if (!window.XLSX) await loadScript(XLSX_URL);
+  const rows = [['Tarih', 'Çorba', 'Ana yemek', 'Yardımcı yemek', 'Tatlı / İçecek', 'Kalori']];
+  const today = dayKey();
+  const sample = ['Mercimek çorbası', 'Tavuk sote', 'Pirinç pilavı', 'Ayran', 950];
+  rows.push([today.split('-').reverse().join('.'), ...sample]);
+  const wb = window.XLSX.utils.book_new();
+  const ws = window.XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = rows[0].map(() => ({ wch: 22 }));
+  window.XLSX.utils.book_append_sheet(wb, ws, 'Yemek Listesi');
+  window.XLSX.writeFile(wb, 'yemek-listesi-sablonu.xlsx');
+}
+
+export function lunchTab(box) {
+  let current = {};
+  let loaded = false;
+  const preview = h('div', { class: 'stack' });
+  const published = h('div', { class: 'stack' });
+  const input = h('input', { type: 'file', accept: '.xlsx,.xls,.csv', class: 'input' });
+  const fail = (text) => preview.replaceChildren(h('div', { class: 'alert err' }, text));
+
+  async function save(days, message) {
+    const limit = addDays(dayKey(), -KEEP_DAYS);
+    const kept = Object.fromEntries(Object.entries(days).filter(([k]) => k >= limit));
+    await setDoc(ref(), { days: kept, updatedAt: serverTimestamp() });
+    toast(message, 'ok');
+  }
+
+  input.onchange = async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    preview.replaceChildren(h('div', { class: 'spinner' }, 'Dosya okunuyor…'));
+    try {
+      const { days, skipped } = parseLunch(await readRows(file));
+      const keys = Object.keys(days).sort();
+      if (!keys.length) { fail('Dosyada tarihli yemek satırı bulunamadı. Her satırda bir tarih (ör. 25.12.2026) ve yanında yemekler olmalı. Örnek şablonu indirip kullanabilirsiniz.'); return; }
+      const changed = keys.filter((k) => current[k]).length;
+      const btn = h('button', { class: 'btn big ok', type: 'button', disabled: !loaded, onclick: async () => {
+        btn.disabled = true;
+        try {
+          // Yüklenen günler güncellenir, dosyada olmayan günler korunur
+          const snap = await getDoc(ref());
+          await save({ ...(snap.data()?.days || {}), ...days }, `${keys.length} günlük liste yayınlandı`);
+          preview.replaceChildren(); input.value = '';
+        } catch (e) { console.error(e); btn.disabled = false; toast('Kaydedilemedi: ' + (e.code || e.message), 'err', 5000); }
+      } }, `✔ Listeyi yayınla · ${keys.length} gün`);
+      preview.replaceChildren(
+        h('h3', { style: { margin: 0 } }, 'Önizleme: kontrol edip yayınlayın'),
+        changed ? h('div', { class: 'alert warn' }, `${changed} günün mevcut listesi yenisiyle değiştirilecek.`) : '',
+        skipped ? h('div', { class: 'alert warn' }, `Tarihi okunamayan ${skipped} satır atlandı.`) : '',
+        ...keys.map((k) => dayCard(k, days[k])), btn);
+    } catch (e) { console.error(e); fail('Dosya okunamadı: ' + (e.message || e)); }
+  };
+
+  box.append(h('div', { class: 'stack', style: { maxWidth: '640px' } },
+    h('p', { class: 'muted', style: { margin: 0 } }, 'Excel (.xlsx, .xls) ya da CSV dosyası seçin. Her satırda bir tarih ve yanındaki hücrelerde o günün yemekleri olmalı.'),
+    h('button', { class: 'btn ghost', type: 'button', onclick: () => downloadTemplate().catch((e) => toast(e.message, 'err', 5000)) }, '⬇ Örnek Excel şablonunu indir'),
+    input, preview, published));
+
+  return onSnapshot(ref(), (s) => {
+    current = s.data()?.days || {};
+    loaded = true;
+    const keys = Object.keys(current).filter((k) => k >= dayKey()).sort();
+    published.replaceChildren(
+      h('h3', { style: { margin: '12px 0 0' } }, `Yayındaki liste (bugünden itibaren ${keys.length} gün)`),
+      ...(keys.length ? keys.map((k) => h('div', { class: 'card stack' }, dayCard(k, current[k]),
+        h('button', { class: 'btn sm danger', type: 'button', onclick: async () => {
+          if (!confirm(`${fmtDay(k)} listesi silinsin mi?`)) return;
+          const { [k]: _gone, ...rest } = current;
+          try { await save(rest, 'Gün silindi'); } catch (e) { toast('Silinemedi: ' + (e.code || e.message), 'err', 5000); }
+        } }, 'Bu günü sil'))) : [h('div', { class: 'empty' }, 'Henüz liste yok.')]));
+  }, () => fail('Yayındaki liste okunamadı.'));
+}
