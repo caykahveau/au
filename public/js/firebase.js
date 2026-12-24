@@ -6,6 +6,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig, ADMIN_EMAIL } from './firebase-config.js';
+import { setIdentity, clearIdentity } from './store.js';
 
 export { signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 export {
@@ -30,10 +31,9 @@ export const app = configured ? initializeApp(firebaseConfig) : null;
 export const auth = configured ? getAuth(app) : null;
 export const db = configured ? getFirestore(app) : null;
 
-// Oturum durumu: giriş zorunludur; kullanıcı, görevli ve yönetici şifre ile girer.
-// Oturum tarayıcıda saklanır, çıkış yapılana kadar şifre tekrar sorulmaz. Yönetici /admins/{uid},
+// Oturum durumu: herkes kullanıcı adı + şifre ile giriş yapar. Kişi /members/{uid}, yönetici /admins/{uid},
 // görevli ise /staff/{uid} (active: true) kaydı ile doğrulanır.
-export const session = { user: null, isAdmin: false, isStaff: false, isMember: false, member: null, denied: '', staffName: '', staffGender: '', error: null, ready: false };
+export const session = { user: null, isAdmin: false, isStaff: false, staffName: '', staffGender: '', member: null, denied: 0, error: null, ready: false };
 
 // Yönetici oturumunu kapatmadan yeni görevli hesabı açar (ikinci, geçici Firebase app örneği).
 // Yalnızca Auth kullanıcısını oluşturur ve UID döndürür; /staff/{uid} belgesini çağıran yazar.
@@ -66,6 +66,12 @@ export async function createStaffAccount(email, password) {
   }
 }
 
+// Yönetici: bir kişinin ya da görevlinin şifresini değiştirir (Cloud Function).
+export async function setUserPassword(uid, password) {
+  const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js');
+  await httpsCallable(getFunctions(app, 'europe-west1'), 'setUserPassword')({ uid, password });
+}
+
 const listeners = new Set();
 let resolveReady;
 const readyPromise = new Promise((r) => { resolveReady = r; });
@@ -78,23 +84,18 @@ function emit() {
 
 if (configured) {
   onAuthStateChanged(auth, async (u) => {
-    // Eski sürümden kalmış anonim oturumlar kapatılır
-    if (!u || u.isAnonymous) {
-      if (u) { await fbSignOut(auth); return; }
-      Object.assign(session, { user: null, isAdmin: false, isStaff: false, isMember: false, member: null, error: null, ready: true });
-      resolveReady();
-      emit();
-      return;
-    }
+    // Eski sürümden kalan anonim oturumlar kapatılır (ardından u == null gelir)
+    if (u && u.isAnonymous) { await fbSignOut(auth); return; }
     session.user = u;
     session.error = null;
     session.isAdmin = false;
     session.isStaff = false;
-    session.isMember = false;
-    session.member = null;
-    session.denied = '';
     session.staffName = '';
     session.staffGender = '';
+    session.member = null;
+    if (!u) {
+      clearIdentity();
+    } else {
       try {
         session.isAdmin = (await getDoc(doc(db, 'admins', u.uid))).exists();
         if (!session.isAdmin) {
@@ -104,24 +105,20 @@ if (configured) {
         }
         if (!session.isAdmin && !session.isStaff) {
           const m = await getDoc(doc(db, 'members', u.uid));
-          const p = m.exists() ? await getDoc(doc(db, 'users', m.data().userId)) : null;
-          if (p && p.exists()) { session.isMember = true; session.member = { userId: p.id, name: p.data().name }; }
+          const person = m.exists() ? await getDoc(doc(db, 'users', m.data().userId)) : null;
+          if (person && person.exists()) {
+            session.member = { userId: person.id, name: person.data().name };
+            setIdentity({ type: 'user', ...session.member });
+          } else {
+            session.denied += 1;
+            await fbSignOut(auth);
+            return;
+          }
         }
       } catch (e) {
-        console.warn('Rol kontrolü yapılamadı', e);
-        // Bağlantı hatasında oturumu kapatma: "Yeniden dene" ekranı gösterilir
-        if (e.code !== 'permission-denied') {
-          session.error = e;
-          session.ready = true;
-          resolveReady();
-          emit();
-          return;
-        }
+        console.error(e);
+        session.error = e;
       }
-    if (!session.isAdmin && !session.isStaff && !session.isMember) {
-      session.denied = 'Hesap doğrulanamadı veya yetkili değil.';
-      await fbSignOut(auth);
-      return;
     }
     session.ready = true;
     resolveReady();

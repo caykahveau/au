@@ -1,7 +1,7 @@
 // Uygulama kabuğu ve yönlendirici (hash tabanlı).
 import { h, unlockAudio, toast } from './util.js';
-import * as store from './store.js';
 import { configured, whenReady, onSession, session } from './firebase.js';
+import { loginView } from './login.js';
 import { APP_VERSION, APP_DATE, APP_CREDIT } from './version.js';
 
 const app = document.getElementById('app');
@@ -84,14 +84,16 @@ async function render() {
   if (my !== renderId) return;
   if (session.error) { errorScreen(session.error); return; }
 
-  let hash = location.hash || '#/';
-  const boss = session.isAdmin || session.isStaff;
-  const loggedIn = boss || session.isMember;
-  if (session.isMember) store.setIdentity({ type: 'user', ...session.member });
-  if (loggedIn && boss !== hash.startsWith('#/admin')) { location.replace(boss ? '#/admin' : '#/'); return; }
+  const hash = location.hash || '#/';
+  if (!session.member && !session.isAdmin && !session.isStaff) {
+    main.replaceChildren();
+    loginView(main, ctx);
+    return;
+  }
+  // Yönetici ve görevli doğrudan panele gider
+  if (!session.member && !hash.startsWith('#/admin')) { location.replace('#/admin'); return; }
   let loader = null, args = [];
-  if (!loggedIn) loader = () => import('./login.js').then((m) => m.loginView);
-  else for (const [re, load] of routes) {
+  for (const [re, load] of routes) {
     const m = hash.match(re);
     if (m) { loader = load; args = m.slice(1); break; }
   }
@@ -110,18 +112,18 @@ async function render() {
 }
 
 window.addEventListener('hashchange', render);
-// Yönetici girişi / çıkışı olduğunda yönetim sayfasını yeniden çiz
+// Giriş / çıkış olduğunda sayfayı yeniden çiz
 let lastSig = '';
 let stopReady = null;
 function restartReadyWatcher() {
   if (stopReady) { stopReady(); stopReady = null; }
-  // Yalnızca kullanıcı oturumlarında: kendi siparişi "Hazır" olunca uyar
-  if (session.isMember) {
+  // Yalnızca kişi oturumlarında: kendi siparişi "Hazır" olunca uyar
+  if (session.member) {
     import('./customer.js').then((m) => { if (!stopReady) stopReady = m.startReadyWatcher(); }).catch(() => {});
   }
 }
 onSession((s) => {
-  const sig = `${s.user ? s.user.uid : ''}|${s.isAdmin}|${s.isStaff}|${s.isMember}|${s.denied}`;
+  const sig = `${s.user ? s.user.uid : ''}|${s.isAdmin}|${s.isStaff}|${s.denied}`;
   if (sig !== lastSig) {
     const first = lastSig === '';
     lastSig = sig;

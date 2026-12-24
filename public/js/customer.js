@@ -2,7 +2,7 @@
 import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
-  db, auth, signOut, session, collection, doc, getDoc, onSnapshot, query, where
+  db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where
 } from './firebase.js';
 import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
 import * as store from './store.js';
@@ -37,14 +37,25 @@ export function homeView(main, _args, ctx) {
   const id = store.getIdentity();
   const banner = h('div');
 
+  const changePassword = async () => {
+    const np = prompt('Yeni şifreniz (en az 6 karakter):');
+    if (np == null) return;
+    if (np.length < 6) { toast('Şifre en az 6 karakter olmalı', 'err'); return; }
+    try { await updatePassword(auth.currentUser, np); toast('Şifre değiştirildi', 'ok'); } catch (e) {
+      if (e.code === 'auth/requires-recent-login') toast('Çıkış yapıp tekrar girin, sonra yeniden deneyin', 'err', 5000);
+      else errToast(e);
+    }
+  };
   const who = h('div', { class: 'card row between', style: { marginBottom: '12px' } },
     h('b', {}, '👋 ' + id.name),
-    h('button', { class: 'btn sm ghost', onclick: async () => { store.clearIdentity(); await signOut(auth); } }, 'Çıkış yap'));
+    h('div', { class: 'row' },
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: changePassword }, 'Şifre değiştir'),
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => signOut(auth).catch(errToast) }, 'Çıkış')));
 
   const special = importantDaysCard();
 
   // Sepette unutulan ürün varsa ana ekranda hatırlat
-  const pendingCart = id && cart.count() > 0
+  const pendingCart = cart.count() > 0
     ? h('a', { class: 'btn big cartbtn', href: '#/cart', style: { marginBottom: '12px' } },
         h('span', {}, `🛒 Sepetinizde ${cart.count()} ürün var · Sipariş henüz verilmedi`),
         h('small', {}, cart.all().map((l) => `${l.qty} ${l.name}`).join(', ') + ' · Siparişi tamamla →'))
@@ -55,9 +66,9 @@ export function homeView(main, _args, ctx) {
     h('h2', { class: 'home-org' }, 'Ankara Üniversitesi'),
     banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who,
     h('div', { class: 'stack' },
-      h('a', { class: 'tile primary', href: id ? '#/order' : '#/' },
+      h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, '☕'), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
-      h('a', { class: 'tile', href: id ? '#/call' : '#/', onclick: (e) => { if (id) { e.preventDefault(); callModal(id); } } },
+      h('a', { class: 'tile', href: '#/call', onclick: (e) => { e.preventDefault(); callModal(id); } },
         h('span', { class: 'ico' }, redBell(44)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
       h('a', { class: 'tile', href: '#/my' },
         h('span', { class: 'ico' }, '🧾'), h('span', {}, 'Siparişlerim', h('small', {}, 'Siparişinin durumunu takip et')))
@@ -141,7 +152,7 @@ function callModal(id) {
   paint();
 
   modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, redBell(30), 'Personel çağır'), h('div', { class: 'stack' },
-    h('p', { class: 'muted', style: { margin: 0 } }, `${id.name} olarak çağrılacak. Personelin ekranında zil çalar.`),
+    h('p', { class: 'muted', style: { margin: 0 } }, `${id.name}${id.qrName ? ' · ' + id.qrName : ''} olarak çağrılacak. Personelin ekranında zil çalar.`),
     info, chips, input, sendBtn, cancelBtn
   ), { onClose: () => { clearInterval(tick); unsub(); } });
 }
@@ -182,7 +193,7 @@ export function orderView(main, _args, ctx) {
 
   // Sabit kullanıcının fotoğrafı yönetici panelinden değişebilir; canlı izlenir.
   const avatarSlot = h('span', { style: { display: 'inline-flex' } }, avatar(id.name, '', 48));
-  const unsubPhoto = id.userId
+  const unsubPhoto = id.type === 'user' && id.userId
     ? onSnapshot(doc(db, 'users', id.userId), (s) => {
         const d = s.data() || {};
         avatarSlot.replaceChildren(avatar(id.name, d.photo, 48));
@@ -399,7 +410,8 @@ export function orderView(main, _args, ctx) {
     : () => {};
   const unsubLast = uid
     ? onSnapshot(query(collection(db, 'orders'), where('ownerUid', '==', uid)), (snap) => {
-        const mine = snap.docs.map(dataOf).filter((o) => o.status !== 'cancelled' && o.userId === id.userId);
+        const mine = snap.docs.map(dataOf).filter((o) => o.status !== 'cancelled'
+          && o.userId === id.userId);
         mine.sort((a, b) => (b.createdAt?.toMillis?.() ?? Date.now()) - (a.createdAt?.toMillis?.() ?? Date.now()));
         renderStrips(mine.filter((o) => ['new', 'preparing', 'ready'].includes(o.status)).reverse());
       }, () => {})

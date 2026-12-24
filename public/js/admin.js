@@ -1,11 +1,11 @@
 // Yönetim paneli: siparişler, menü, kişiler, raporlar, ayarlar.
 import {
-  auth, db, session, ADMIN_EMAIL, createStaffAccount, staffEmail, normalizeUsername, updatePassword,
+  auth, db, session, createStaffAccount, setUserPassword, staffEmail, normalizeUsername, updatePassword,
   collection, doc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where,
-  serverTimestamp, writeBatch, signInWithEmailAndPassword, signOut, deleteField, getDoc
+  serverTimestamp, writeBatch, signOut, deleteField, getDoc
 } from './firebase.js';
 import {
-  h, toast, modal, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
+  h, toast, modal, copyText, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
   minutesBetween, durText, toDate, beep, bell, redBell, soundOn, setSound, unlockAudio, resizeImage, avatar
 } from './util.js';
 import { drinkArt } from './drink-art.js';
@@ -16,6 +16,7 @@ import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
+const baseUrl = () => location.href.split('#')[0];
 // Görevli profil görseli: cinsiyete göre avatar (belirtilmemişse nötr)
 // Görevli varlığı: ekran açıkken 60 sn'de bir kalp atışı yazılır; 150 sn içinde ise "açık" sayılır.
 const PRESENCE_FRESH_MS = 150000;
@@ -36,7 +37,7 @@ const staffIcon = (g) => (g === 'female' ? '👩‍🍳' : g === 'male' ? '👨�
 export function adminView(main, [tab], ctx) {
   ctx.setTitle('Yönetim', '#/');
   ctx.wide(true);
-  if (!session.isAdmin && !session.isStaff) return;
+  if (!session.isAdmin && !session.isStaff) { location.replace('#/'); return; }
   return panel(main, tab || 'orders');
 }
 
@@ -121,7 +122,7 @@ function panel(main, startTab) {
   function renderCalls() {
     callBox.replaceChildren(...openCalls.map((c) => h('div', { class: 'call-row' },
       h('div', { class: 'call-txt' },
-        h('b', {}, h('span', { class: 'bell' }, redBell(26)), ` ${c.name}`),
+        h('b', {}, h('span', { class: 'bell' }, redBell(26)), ` ${c.name}${c.qrName ? ' · ' + c.qrName : ''}`),
         c.message ? h('div', { class: 'call-msg' }, c.message) : null,
         h('small', {}, `${fmtTime(c.createdAt)} · ${durText(minutesBetween(c.createdAt, new Date()))} önce`)),
       h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
@@ -405,8 +406,6 @@ function ordersTab(box, P) {
         avatar(o.name, o.customerType === 'user' ? photos[o.userId] : '', 40),
         h('span', { class: 'order-no' }, '#' + o.number),
         h('strong', {}, o.name),
-        h('span', { class: 'tag ' + (o.customerType === 'guest' ? 'guest' : 'user') },
-          o.customerType === 'guest' ? 'Misafir' : 'Sabit'),
         h('span', { class: 'order-time' }, fmtTime(o.createdAt))),
       h('ul', { class: 'items' }, (o.items || []).map((i) => h('li', {}, h('b', {}, `${i.qty} ×`), ' ', i.name,
         i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
@@ -724,6 +723,7 @@ function callsTab(box, P) {
       const st = stateOf(c);
       const wait = c.status === 'done' ? minutesBetween(c.createdAt, c.handledAt) : null;
       const detail = [
+        c.qrName ? '📍 ' + c.qrName : null,
         c.message || null,
         c.status === 'done' ? `${c.handledBy || 'Görevli'} ilgilendi${wait != null ? ' · ' + durText(wait) + ' içinde' : ''}` : null,
         st === 'stale' ? `${durText(minutesBetween(c.createdAt, new Date()))} bekliyor, cevapsız` : null
@@ -814,59 +814,98 @@ function usersTab(box) {
   };
 
   box.append(
-    h('p', { class: 'muted' }, 'Sırayı ▲ ▼ düğmeleriyle değiştirin.'),
-    h('p', { class: 'muted' }, 'Kullanıcıların giriş yapabilmesi için 🔑 Hesap ile kullanıcı adı ve şifre tanımlayın. Fotoğraf eklemek için kişinin simgesine dokunun.'),
+    h('p', { class: 'muted' }, 'Sırayı ▲ ▼ düğmeleriyle değiştirin; liste bu sırayla görünür.'),
+    h('p', { class: 'muted' }, 'Her kişiye “Hesap” düğmesinden kullanıcı adı ve şifre tanımlayın; hesabı olmayan giriş yapamaz. Fotoğraf eklemek için kişinin simgesine dokunun.'),
     h('div', { class: 'toolbar' }, nameInput, newPhotoBtn, newPhotoInput, h('button', { class: 'btn', onclick: add }, '+ Ekle')),
     list);
 
-  return onSnapshot(collection(db, 'users'), (snap) => {
-    const users = sortUsers(snap.docs.map(dataOf));
-    current = users;
+  let accounts = new Map(); // userId -> giriş hesabı
+  const render = () => {
+    const users = current;
     list.replaceChildren(...(users.length ? users.map((u, i) => h('div', { class: 'item-row user-row' },
       h('div', { class: 'move-btns' },
         h('button', { class: 'move-btn', type: 'button', disabled: i === 0, title: 'Yukarı taşı', 'aria-label': `${u.name} yukarı taşı`, onclick: () => move(u.id, -1) }, '▲'),
         h('button', { class: 'move-btn', type: 'button', disabled: i === users.length - 1, title: 'Aşağı taşı', 'aria-label': `${u.name} aşağı taşı`, onclick: () => move(u.id, 1) }, '▼')),
       h('div', { class: 'ico' },
         h('button', { class: 'avatar-btn', type: 'button', title: 'Fotoğraf ekle / değiştir', 'aria-label': 'Fotoğraf ekle veya değiştir', onclick: () => pickPhoto(u) }, avatar(u.name, u.photo, 40))),
-      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', {}, u.username ? `Kullanıcı adı: ${u.username}` : 'Giriş hesabı yok')),
+      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', { class: 'muted small' }, accounts.has(u.id) ? ` 🔑 ${accounts.get(u.id).username}` : ' Hesap yok')),
       h('div', { class: 'user-actions' },
       u.photo ? h('button', { class: 'icon-btn', 'aria-label': 'Fotoğrafı kaldır', title: 'Fotoğrafı kaldır', onclick: async () => {
         try { await updateDoc(doc(db, 'users', u.id), { photo: deleteField() }); toast('Fotoğraf kaldırıldı', 'ok'); } catch (e) { errToast(e); }
       } }, '🖼️✖') : null,
-      h('button', { class: 'btn sm ghost', onclick: () => accountForm(u, current) }, '🔑 Hesap'),
+      h('button', { class: 'btn sm ghost', onclick: () => accountModal(u, accounts.get(u.id)) }, '🔑 Hesap'),
       h('button', { class: 'icon-btn', 'aria-label': 'Adı düzenle', onclick: () => renameUser(u) }, '✏️'),
       h('button', { class: 'icon-btn', 'aria-label': 'Sil', onclick: async () => {
         if (!confirm(`"${u.name}" silinsin mi? Geçmiş siparişleri raporlarda kalır.`)) return;
-        try { await deleteDoc(doc(db, 'users', u.id)); toast('Silindi', 'ok'); } catch (e) { errToast(e); }
+        try {
+          if (accounts.has(u.id)) await deleteDoc(doc(db, 'members', accounts.get(u.id).id));
+          await deleteDoc(doc(db, 'users', u.id)); toast('Silindi', 'ok'); } catch (e) { errToast(e); }
       } }, '🗑')))) : [h('div', { class: 'empty' }, 'Henüz kişi yok. Yukarıdan ekleyin (4-5 kişi).')]));
+  };
+  const unsubAccounts = onSnapshot(collection(db, 'members'), (snap) => {
+    accounts = new Map(snap.docs.map(dataOf).map((m) => [m.userId, m]));
+    render();
   }, errToast);
+  const unsubList = onSnapshot(collection(db, 'users'), (snap) => {
+    current = sortUsers(snap.docs.map(dataOf));
+    render();
+  }, errToast);
+  return () => { unsubAccounts(); unsubList(); };
 }
 
-function accountForm(u, all) {
-  const name = h('input', { class: 'input', autocapitalize: 'none', required: true, value: u.username || '' });
-  const pass = h('input', { class: 'input', type: 'text', minlength: '6', required: true, placeholder: 'En az 6 karakter' });
+// Kişiye giriş hesabı tanımlar, yeniler veya kaldırır.
+function accountModal(u, account) {
+  const user = h('input', { class: 'input', placeholder: 'Kullanıcı adı', maxlength: '30', autocomplete: 'off', autocapitalize: 'none' });
+  const pass = h('input', { class: 'input', type: 'text', placeholder: 'Geçici şifre (en az 6 karakter)', autocomplete: 'off' });
+  const btn = h('button', { class: 'btn big', type: 'submit' }, account ? 'Hesabı değiştir' : 'Hesap oluştur');
   const form = h('form', {
     class: 'stack',
     onsubmit: async (e) => {
       e.preventDefault();
-      const username = normalizeUsername(name.value);
-      if (all.some((x) => x.id !== u.id && x.username === username)) { toast('Bu kullanıcı adı başka bir kişide', 'err'); return; }
+      const username = normalizeUsername(user.value);
+      if (!/^[a-z0-9._-]{3,30}$/.test(username)) { toast('Kullanıcı adı 3-30 karakter olmalı (harf, rakam, nokta, tire)', 'err', 5000); return; }
+      if (pass.value.length < 6) { toast('Şifre en az 6 karakter olmalı', 'err'); return; }
+      btn.disabled = true;
       try {
         const uid = await createStaffAccount(staffEmail(username), pass.value);
-        const batch = writeBatch(db);
-        if (u.uid && u.uid !== uid) batch.delete(doc(db, 'members', u.uid));
-        batch.set(doc(db, 'members', uid), { userId: u.id });
-        batch.update(doc(db, 'users', u.id), { username, uid });
-        await batch.commit();
-        close(); toast('Hesap kaydedildi', 'ok');
+        const other = await getDoc(doc(db, 'members', uid));
+        if ((await getDoc(doc(db, 'staff', uid))).exists() || (other.exists() && other.data().userId !== u.id)) {
+          toast('Bu kullanıcı adı başka birine ait.', 'err', 5000);
+        } else {
+          await setDoc(doc(db, 'members', uid), { userId: u.id, username, createdAt: serverTimestamp() });
+          if (account && account.id !== uid) await deleteDoc(doc(db, 'members', account.id));
+          close(); toast('Hesap kaydedildi', 'ok');
+        }
       } catch (err) {
-        if (err.code === 'staff/old-account-password') toast('Bu kullanıcı adı daha önce açılmış. Eski şifreyi yazın ya da başka ad seçin.', 'err', 6000);
+        if (err.code === 'staff/old-account-password') toast('Bu kullanıcı adı daha önce kullanılmış. Farklı bir ad seçin.', 'err', 6000);
         else errToast(err);
       }
+      btn.disabled = false;
     }
-  }, h('label', { class: 'field' }, 'Kullanıcı adı', name), h('label', { class: 'field' }, 'Şifre', pass),
-    h('button', { class: 'btn big', type: 'submit' }, 'Kaydet'));
-  const close = modal(`🔑 ${u.name}`, form);
+  },
+    account ? h('p', { class: 'muted', style: { margin: 0 } }, `Mevcut kullanıcı adı: ${account.username}. Aşağıdaki alanlar kullanıcı adını değiştirmek içindir.`) : null,
+    account ? h('button', { class: 'btn', type: 'button', onclick: () => { close(); passwordModal(account.id, u.name); } }, '🔑 Şifreyi değiştir') : null,
+    user, pass, btn,
+    account ? h('button', { class: 'btn sm danger', type: 'button', onclick: async () => {
+      try { await deleteDoc(doc(db, 'members', account.id)); close(); toast('Giriş yetkisi kaldırıldı', 'ok'); } catch (e) { errToast(e); }
+    } }, 'Giriş yetkisini kaldır') : null);
+  const close = modal(`${u.name} · giriş hesabı`, form);
+}
+
+// Yönetici, kişi ya da görevli için yeni şifre belirler.
+function passwordModal(uid, name) {
+  const pass = h('input', { class: 'input', type: 'text', placeholder: 'Yeni şifre (en az 6 karakter)', autocomplete: 'off' });
+  const btn = h('button', { class: 'btn big', type: 'submit' }, 'Şifreyi kaydet');
+  const form = h('form', {
+    class: 'stack',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (pass.value.length < 6) { toast('Şifre en az 6 karakter olmalı', 'err'); return; }
+      btn.disabled = true;
+      try { await setUserPassword(uid, pass.value); close(); toast('Şifre değiştirildi', 'ok'); } catch (err) { errToast(err); btn.disabled = false; }
+    }
+  }, pass, btn);
+  const close = modal(`${name} · yeni şifre`, form);
 }
 
 function renameUser(u) {
@@ -954,6 +993,7 @@ function staffTab(box) {
         h('input', { type: 'checkbox', checked: s.active !== false, onchange: async (e) => {
           try { await updateDoc(doc(db, 'staff', s.id), { active: e.target.checked }); } catch (err) { errToast(err); e.target.checked = !e.target.checked; }
         } }), h('span', { class: 'slider' })),
+      h('button', { class: 'icon-btn', 'aria-label': 'Şifre değiştir', title: 'Şifre değiştir', onclick: () => passwordModal(s.id, s.name) }, '🔑'),
       h('button', { class: 'icon-btn', 'aria-label': 'Sil', onclick: async () => {
         if (!confirm(`"${s.name}" görevli listesinden silinsin mi? Hesabın hiçbir yetkisi kalmaz.\n\nNot: Kullanıcı adı rezerve kalır. Aynı adı sonradan yeniden eklemek için hesabın şifresini girmeniz gerekir.`)) return;
         try { await deleteDoc(doc(db, 'staff', s.id)); toast('Silindi', 'ok'); } catch (err) { errToast(err); }
@@ -962,6 +1002,8 @@ function staffTab(box) {
   return () => { unsubPres(); unsubStaff(); clearInterval(presTick); };
 }
 
+// ============================================================
+//  RAPORLAR
 // ============================================================
 function reportsTab(box, P) {
   let from = addDays(P.today(), -6);
@@ -1037,8 +1079,7 @@ function reportsTab(box, P) {
 async function exportExcel(orders, stats, from, to) {
   const detail = [...orders].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)).map((o) => ({
     'Tarih': o.dayKey, 'Saat': fmtTime(o.createdAt), 'Sipariş No': o.number, 'Kişi': o.name,
-    'Tür': o.customerType === 'guest' ? 'Misafir' : 'Sabit kullanıcı',
-    'İçecekler': itemsText(o), 'Toplam adet': orderDrinkCount(o), 'Not': o.note || '', 'Durum': STATUS[o.status].label,
+        'İçecekler': itemsText(o), 'Toplam adet': orderDrinkCount(o), 'Not': o.note || '', 'Durum': STATUS[o.status].label,
     'Hazırlık süresi (dk)': minutesBetween(o.createdAt, o.times?.ready) ?? ''
   }));
   const sheets = {
