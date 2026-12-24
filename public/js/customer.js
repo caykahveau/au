@@ -1,5 +1,5 @@
 // Müşteri tarafı ekranları: ana ekran, kimlik, menü, sepet, onay, siparişlerim.
-import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell } from './util.js';
+import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell, intercom } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
   db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where
@@ -68,6 +68,8 @@ export function homeView(main, _args, ctx) {
     h('div', { class: 'stack' },
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, '☕'), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
+      h('a', { class: 'tile', href: '#/voice' },
+        h('span', { class: 'ico' }, intercom(44)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Söyleyerek sipariş ver'))),
       h('a', { class: 'tile', href: '#/call', onclick: (e) => { e.preventDefault(); callModal(id); } },
         h('span', { class: 'ico' }, redBell(44)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
       h('a', { class: 'tile', href: '#/my' },

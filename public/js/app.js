@@ -62,6 +62,7 @@ function errorScreen(e) {
 // ---------- Rotalar (görünümler gerektiğinde yüklenir) ----------
 const routes = [
   [/^#?\/?$/, () => import('./customer.js').then((m) => m.homeView)],
+  [/^#\/voice$/, () => import('./voice.js').then((m) => m.voiceView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],
   [/^#\/cart$/, () => import('./customer.js').then((m) => m.cartView)],
   [/^#\/done\/([^/]+)$/, () => import('./customer.js').then((m) => m.doneView)],

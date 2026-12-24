@@ -221,3 +221,16 @@ export function beep() {
     });
   } catch { /* yoksay */ }
 }
+
+// Diyafon simgesi (masaüstü konuşma cihazı: hoparlör ızgarası, ışık ve konuşma tuşu)
+export function intercom(size = 44) {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:middle">
+    <rect x="9" y="3" width="30" height="42" rx="6" fill="#37474f"/>
+    <rect x="13" y="7" width="22" height="21" rx="3" fill="#cfd8dc"/>
+    <path d="M17 12h14M17 16h14M17 20h14M17 24h14" stroke="#37474f" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="16" cy="36" r="2.5" fill="#4caf50"/>
+    <rect x="22" y="31" width="13" height="10" rx="3" fill="#e53935"/>
+  </svg>`;
+  return t.content.firstElementChild;
+}
