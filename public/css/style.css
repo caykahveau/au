@@ -482,3 +482,8 @@ audio { width: 100%; }
   .chip-arrow:disabled { opacity: .3; cursor: default; }
   .chip-arrow[hidden] { display: none; }
 }
+
+/* Menü listesi: dar ekranda düğmeler adın altına iner, ad kesilmez */
+.item-row.menu-row { flex-wrap: wrap; justify-content: flex-end; }
+.menu-row .txt { flex: 1 1 calc(100% - 70px); }
+@media (min-width: 640px) { .menu-row .txt { flex-basis: 220px; } }

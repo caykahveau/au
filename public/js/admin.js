@@ -691,7 +691,7 @@ function menuTab(box) {
   function row(d) {
     const out = d.outOfStock === true;
     const waiting = waitingBy[d.id] || 0;
-    return h('div', { class: 'item-row' + (d.active === false ? ' off' : '') },
+    return h('div', { class: 'item-row menu-row' + (d.active === false ? ' off' : '') },
       h('div', { class: 'ico' }, drinkArt(d, 44)),
       h('div', { class: 'txt' }, h('b', {}, d.name, out ? h('span', { class: 'stock-badge' }, 'Stokta yok') : null),
         h('span', { class: 'muted small' }, (d.optionChoices?.length ? `${d.optionLabel || 'Seçenek'}: ${d.optionChoices.join(', ')}` : 'Seçenek yok')),
@@ -1187,7 +1187,7 @@ function staffTab(box) {
   function renderStaff() {
     if (list.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
     const rows = staffRows;
-    list.replaceChildren(...(rows.length ? rows.map((s) => h('div', { class: 'item-row' + (s.active === false ? ' off' : '') },
+    list.replaceChildren(...(rows.length ? rows.map((s) => h('div', { class: 'item-row menu-row' + (s.active === false ? ' off' : '') },
       h('div', {
         class: 'ico', title: 'Profil görselini değiştir', style: { cursor: 'pointer' },
         onclick: async () => {
