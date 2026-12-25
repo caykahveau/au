@@ -1,6 +1,6 @@
 // Ortak veri yardımcıları: durumlar, varsayılan menü, sipariş oluşturma / güncelleme.
 import {
-  auth, db, collection, doc, runTransaction, serverTimestamp, updateDoc, setDoc, writeBatch, getDoc, deleteDoc
+  auth, db, collection, doc, runTransaction, serverTimestamp, updateDoc, setDoc, writeBatch, getDoc
 } from './firebase.js';
 import { dayKey } from './util.js';
 
@@ -95,15 +95,11 @@ export async function placeOrder({ identity, items, note, voice }) {
   return { id: orderRef.id, number };
 }
 
-export async function setOrderStatus(orderId, status, voice) {
-  await updateDoc(doc(db, 'orders', orderId), {
+export function setOrderStatus(orderId, status) {
+  return updateDoc(doc(db, 'orders', orderId), {
     status,
     ['times.' + status]: serverTimestamp()
   });
-  // Sesli mesaj: sipariş kapanınca kayıt silinir
-  if (voice && (status === 'delivered' || status === 'cancelled')) {
-    deleteDoc(doc(db, 'orderAudio', orderId)).catch((e) => console.warn(e));
-  }
 }
 
 // ---------- Personel çağrısı ----------
@@ -150,8 +146,8 @@ export function answerCall(callId, by, logId) {
 }
 
 // Sipariş sahibi: yalnızca "yeni" siparişini iptal edebilir (güvenlik kuralıyla da zorunlu).
-export function cancelOwnOrder(orderId, voice) {
-  return setOrderStatus(orderId, 'cancelled', voice);
+export function cancelOwnOrder(orderId) {
+  return setOrderStatus(orderId, 'cancelled');
 }
 
 // ---------- Stokta yok: "Gelince haber ver" ----------

@@ -1,7 +1,7 @@
-// Sesli mesaj: kişi en fazla 15 saniyelik kayıt gönderir, görevli dinler.
+// Sesli sipariş: kişi en fazla 15 saniyelik kayıt gönderir, görevli dinler.
 // Sipariş /orders belgesidir (voice = saniye, items boş); ses /orderAudio/{siparişNo} belgesinde ayrı tutulur.
 import { h, toast, modal } from './util.js';
-import { db, doc, getDoc, deleteDoc } from './firebase.js';
+import { db, doc, getDoc, getDocs, deleteDoc, collection, query, where } from './firebase.js';
 import { placeOrder } from './data.js';
 
 export const MAX_SECONDS = 15;
@@ -12,21 +12,26 @@ export const voiceSupported = () => !!(window.MediaRecorder && navigator.mediaDe
 
 export const removeAudio = (orderId) => deleteDoc(doc(db, 'orderAudio', orderId)).catch((e) => console.warn(e));
 
+// Kayıtlar gün boyu dinlenebilir; önceki günlerinkiler yönetici/görevli paneli açılınca silinir
+export async function removeOldAudio() {
+  try {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const snap = await getDocs(query(collection(db, 'orderAudio'), where('createdAt', '<', start)));
+    await Promise.all(snap.docs.map((d) => removeAudio(d.id)));
+  } catch (e) { console.warn(e); }
+}
+
 // Liste yeniden çizilse de çalan kayıt kesilmesin diye oynatıcılar saklanır
 const players = new Map();
 export function voicePlayer(o) {
-  if (o.status === 'delivered' || o.status === 'cancelled') {
-    players.delete(o.id);
-    return h('div', { class: 'note' }, `🎤 Sesli mesaj (${o.voice} sn) · kayıt silindi`);
-  }
   if (players.has(o.id)) return players.get(o.id);
   const box = h('div', { class: 'voice-play' });
-  const btn = h('button', { class: 'btn alt', type: 'button' }, `▶ Sesli mesajı dinle (${o.voice} sn)`);
+  const btn = h('button', { class: 'btn alt', type: 'button' }, `▶ Sesli siparişi dinle (${o.voice} sn)`);
   btn.onclick = async () => {
     btn.disabled = true;
     try {
       const data = (await getDoc(doc(db, 'orderAudio', o.id))).data()?.data;
-      if (!data) throw new Error('Kayıt bulunamadı');
+      if (!data) throw new Error('Kayıt silinmiş');
       const audio = h('audio', { controls: true, src: data });
       box.replaceChildren(audio);
       audio.play().catch(() => {}); // bazı telefonlar ikinci dokunuş ister
@@ -119,8 +124,8 @@ export function voiceMessageModal(identity) {
   }
 
   recBtn.onclick = () => { if (starting) return; if (rec) rec.stop(); else start(); };
-  const close = modal('Sesli mesaj', h('div', { class: 'stack' },
-    h('p', { class: 'muted', style: { margin: 0 } }, `İsteğinizi söyleyin (en fazla ${MAX_SECONDS} saniye). Kayıt, teslimden sonra silinir.`),
+  const close = modal('Sesli sipariş', h('div', { class: 'stack' },
+    h('p', { class: 'muted', style: { margin: 0 } }, `İsteğinizi söyleyin (en fazla ${MAX_SECONDS} saniye). Kayıt yalnızca bugün saklanır.`),
     recBtn, info, review),
   { onClose: () => { closed = true; if (rec?.state === 'recording') rec.stop(); release(); } });
   return close;

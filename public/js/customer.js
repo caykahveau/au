@@ -39,6 +39,7 @@ export function homeView(main, _args, ctx) {
   ctx.setTitle(null, null);
   const id = store.getIdentity();
   const banner = h('div');
+  let orderingOpen = true;
 
   const changePassword = async () => {
     const np = prompt('Yeni şifreniz (en az 6 karakter):');
@@ -84,8 +85,13 @@ export function homeView(main, _args, ctx) {
     h('div', { class: 'stack' },
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, '☕'), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
-      h('a', { class: 'tile', href: '#/voice' },
-        h('span', { class: 'ico' }, intercom(44)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Söyleyerek sipariş ver'))),
+      h('a', { class: 'tile', href: '#/', onclick: (e) => {
+        e.preventDefault();
+        if (!voiceSupported()) toast('Bu cihaz ses kaydını desteklemiyor', 'err', 5000);
+        else if (!orderingOpen) toast('Şu anda sipariş alınmıyor', 'err', 5000);
+        else voiceMessageModal(id);
+      } },
+        h('span', { class: 'ico' }, intercom(44)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Ses kaydı gönderin, görevli dinlesin'))),
       h('a', { class: 'tile', href: '#/call', onclick: (e) => { e.preventDefault(); callModal(id); } },
         h('span', { class: 'ico' }, redBell(44)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
       h('a', { class: 'tile', href: '#/lunch' },
@@ -97,6 +103,7 @@ export function homeView(main, _args, ctx) {
 
   return onSnapshot(doc(db, 'settings', 'app'), (s) => {
     const d = s.data() || {};
+    orderingOpen = d.orderingOpen !== false;
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, '⛔ Şu anda sipariş alınmıyor.') : '');
   }, () => {});
 }
@@ -235,8 +242,6 @@ export function orderView(main, _args, ctx) {
   const strips = h('div', { class: 'strips' });
   const isOpen = () => settings.orderingOpen !== false;
 
-  const voiceBtn = h('button', { class: 'btn big alt', type: 'button', style: { marginBottom: '10px' }, onclick: () => voiceMessageModal(id) }, '🎤 Sesli mesaj gönder');
-
   // Sabit kullanıcının fotoğrafı yönetici panelinden değişebilir; canlı izlenir.
   const avatarSlot = h('span', { style: { display: 'inline-flex' } }, avatar(id.name, '', 48));
   const unsubPhoto = id.type === 'user' && id.userId
@@ -251,7 +256,7 @@ export function orderView(main, _args, ctx) {
       h('div', { class: 'hello' },
         avatarSlot,
         h('div', {}, h('div', { class: 'muted' }, 'Merhaba,'), h('div', { class: 'hello-name' }, id.name)))),
-    banner, strips, h('div', { class: 'daynote' }, fmtDay(dayKey())), voiceBtn, chips, grid
+    banner, strips, h('div', { class: 'daynote' }, fmtDay(dayKey())), chips, grid
   );
   document.body.append(bar);
 
@@ -287,7 +292,6 @@ export function orderView(main, _args, ctx) {
   }
 
   function renderBanner() {
-    voiceBtn.hidden = !voiceSupported() || !isOpen();
     banner.replaceChildren(isOpen() ? '' : h('div', { class: 'alert warn' }, '⛔ Şu anda sipariş alınmıyor.'));
   }
 
@@ -546,7 +550,7 @@ export function doneView(main, [orderId], ctx) {
     if (!waNo || !lastO) { wa.replaceChildren(); return; }
     const o = lastO;
     const txt = `Merhaba, #${o.number} numaralı siparişim (${o.name}): ` +
-      (o.voice ? 'sesli mesaj (uygulamadan dinleyebilirsiniz)' : o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ')) +
+      (o.voice ? 'sesli sipariş (uygulamadan dinleyebilirsiniz)' : o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ')) +
       (o.note ? `. Not: ${o.note}` : '');
     const a = h('a', { class: 'btn big wa', target: '_blank', rel: 'noopener',
       href: `https://wa.me/${waNo}?text=${encodeURIComponent(txt)}` });
@@ -608,7 +612,7 @@ export function myOrdersView(main, _args, ctx) {
           class: 'btn sm danger',
           onclick: async () => {
             if (!confirm('Siparişi iptal etmek istiyor musunuz?')) return;
-            try { await cancelOwnOrder(o.id, o.voice); toast('Sipariş iptal edildi', 'ok'); } catch (e) {
+            try { await cancelOwnOrder(o.id); toast('Sipariş iptal edildi', 'ok'); } catch (e) {
               toast('İptal edilemedi. Sipariş hazırlanmaya başlamış olabilir.', 'err', 5000);
             }
           }

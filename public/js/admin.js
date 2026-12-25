@@ -13,7 +13,7 @@ import {
   STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
-import { voicePlayer, removeAudio } from './voice-msg.js';
+import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 import { lunchTab } from './lunch.js';
 
@@ -255,6 +255,8 @@ function panel(main, startTab) {
     tabCleanup = fn(body, P) || null;
   }
 
+  removeOldAudio(); // önceki günlerin ses kayıtları
+
   // Bugünün siparişlerini her zaman dinle (yeni sipariş sesi için)
   function startToday() {
     if (unsubToday) unsubToday();
@@ -450,7 +452,7 @@ function ordersTab(box, P) {
     const prep = minutesBetween(o.createdAt, o.times?.ready);
     const waiting = OPEN_STATUSES.includes(o.status) ? minutesBetween(o.createdAt, new Date()) : null;
     const go = (st) => async () => {
-      try { await setOrderStatus(o.id, st, o.voice); } catch (e) { errToast(e); }
+      try { await setOrderStatus(o.id, st); } catch (e) { errToast(e); }
     };
     const late = (o.status === 'new' || o.status === 'preparing') && waiting != null && waiting >= 10;
     return h('article', { class: `order s-${o.status}` + (fresh.has(o.id) ? ' fresh' : '') + (late ? ' late' : '') + (o.status === 'new' ? ' alert-new' : '') },
@@ -1233,7 +1235,6 @@ function settingsTab(box, P) {
           const batch = writeBatch(db);
           open.forEach((o) => batch.update(doc(db, 'orders', o.id), { status: 'delivered', 'times.delivered': serverTimestamp() }));
           await batch.commit();
-          open.filter((o) => o.voice).forEach((o) => removeAudio(o.id));
           toast('Gün sonu tamamlandı', 'ok');
         } catch (e) { errToast(e); }
       } }, 'Açık siparişleri kapat')),

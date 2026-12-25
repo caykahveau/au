@@ -78,7 +78,7 @@ exports.notifyNewOrder = onDocumentCreated({ document: 'orders/{id}', region: RE
   await push({
     station: await stationOf(o.userId),
     title: `🔔 Yeni sipariş #${o.number}`,
-    body: `${o.name}${o.qrName ? ' · ' + o.qrName : ''} — ${o.voice ? '🎤 Sesli mesaj (dinlemek için açın)' : itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
+    body: `${o.name}${o.qrName ? ' · ' + o.qrName : ''} — ${o.voice ? '🎤 Sesli sipariş (dinlemek için açın)' : itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
     tag: `order-${event.params.id}`,
     url: './#/admin/orders'
   });
