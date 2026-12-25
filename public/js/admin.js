@@ -824,7 +824,23 @@ function callsTab(box, P) {
 // ============================================================
 //  KİŞİLER
 // ============================================================
+// Kişi / görevli için çay ocağı seçimi (bildirim yalnızca aynı ocağın görevlisine gider)
+const DEFAULT_STATIONS = ['Makam Çay Ocağı', 'Yemekhane Çay Ocağı'];
+function watchStations(cb) {
+  return onSnapshot(doc(db, 'settings', 'app'), (s) => {
+    const list = s.data()?.stations;
+    cb(Array.isArray(list) ? list : DEFAULT_STATIONS);
+  }, () => {});
+}
+const stationSelect = (stations, value, emptyText, label, save) => h('select', {
+  class: 'input', 'aria-label': label, style: { marginTop: '6px', maxWidth: '260px' },
+  onchange: async (e) => {
+    try { await save(e.target.value || deleteField()); toast('Çay ocağı kaydedildi', 'ok'); } catch (err) { errToast(err); }
+  }
+}, h('option', { value: '' }, emptyText), stations.map((n) => h('option', { value: n, selected: n === value }, n)));
+
 function usersTab(box) {
+  let stations = DEFAULT_STATIONS;
   const nameInput = h('input', { class: 'input', placeholder: 'Yeni kişi adı', maxlength: '40' });
   const list = h('div', { class: 'list' });
   let current = []; // ekrandaki sırayla kişiler
@@ -896,7 +912,8 @@ function usersTab(box) {
         h('button', { class: 'move-btn', type: 'button', disabled: i === users.length - 1, title: 'Aşağı taşı', 'aria-label': `${u.name} aşağı taşı`, onclick: () => move(u.id, 1) }, '▼')),
       h('div', { class: 'ico' },
         h('button', { class: 'avatar-btn', type: 'button', title: 'Fotoğraf ekle / değiştir', 'aria-label': 'Fotoğraf ekle veya değiştir', onclick: () => pickPhoto(u) }, avatar(u.name, u.photo, 40))),
-      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', { class: 'muted small' }, accounts.has(u.id) ? ` 🔑 ${accounts.get(u.id).username}` : ' Hesap yok')),
+      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', { class: 'muted small' }, accounts.has(u.id) ? ` 🔑 ${accounts.get(u.id).username}` : ' Hesap yok'),
+        stationSelect(stations, u.station, '🫖 Ocak seçilmedi', `${u.name} çay ocağı`, (v) => updateDoc(doc(db, 'users', u.id), { station: v }))),
       h('div', { class: 'user-actions' },
       u.photo ? h('button', { class: 'icon-btn', 'aria-label': 'Fotoğrafı kaldır', title: 'Fotoğrafı kaldır', onclick: async () => {
         try { await updateDoc(doc(db, 'users', u.id), { photo: deleteField() }); toast('Fotoğraf kaldırıldı', 'ok'); } catch (e) { errToast(e); }
@@ -918,7 +935,8 @@ function usersTab(box) {
     current = sortUsers(snap.docs.map(dataOf));
     render();
   }, errToast);
-  return () => { unsubAccounts(); unsubList(); };
+  const unsubStations = watchStations((list) => { stations = list; render(); });
+  return () => { unsubAccounts(); unsubList(); unsubStations(); };
 }
 
 // Kişiye giriş hesabı tanımlar, yeniler veya kaldırır.
@@ -1037,6 +1055,7 @@ function staffTab(box) {
 
   let staffRows = [];
   let pres = {};
+  let stations = DEFAULT_STATIONS;
   const unsubPres = onSnapshot(collection(db, 'presence'), (snap) => {
     pres = Object.fromEntries(snap.docs.map((d) => [d.id, dataOf(d)]));
     renderStaff();
@@ -1047,6 +1066,7 @@ function staffTab(box) {
     renderStaff();
   }, errToast);
   function renderStaff() {
+    if (list.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
     const rows = staffRows;
     list.replaceChildren(...(rows.length ? rows.map((s) => h('div', { class: 'item-row' + (s.active === false ? ' off' : '') },
       h('div', {
@@ -1056,7 +1076,8 @@ function staffTab(box) {
         }
       }, staffIcon(s.gender)),
       h('div', { class: 'txt' }, h('b', {}, s.name), h('span', { class: 'muted small' }, s.username || s.email || ''),
-        h('span', { class: 'small presence-state' + (presenceOpen(pres[s.id]) ? ' on' : '') }, presenceText(pres[s.id]))),
+        h('span', { class: 'small presence-state' + (presenceOpen(pres[s.id]) ? ' on' : '') }, presenceText(pres[s.id])),
+        stationSelect(stations, s.station, '🫖 Ocak seçilmedi', `${s.name} çay ocağı`, (v) => updateDoc(doc(db, 'staff', s.id), { station: v }))),
       h('label', { class: 'switch', title: 'Aktif / Pasif' },
         h('input', { type: 'checkbox', checked: s.active !== false, onchange: async (e) => {
           try { await updateDoc(doc(db, 'staff', s.id), { active: e.target.checked }); } catch (err) { errToast(err); e.target.checked = !e.target.checked; }
@@ -1067,7 +1088,8 @@ function staffTab(box) {
         try { await deleteDoc(doc(db, 'staff', s.id)); toast('Silindi', 'ok'); } catch (err) { errToast(err); }
       } }, '🗑'))) : [h('div', { class: 'empty' }, 'Henüz görevli yok. Yukarıdan ekleyin.')]));
   }
-  return () => { unsubPres(); unsubStaff(); clearInterval(presTick); };
+  const unsubStations = watchStations((list) => { stations = list; renderStaff(); });
+  return () => { unsubPres(); unsubStaff(); unsubStations(); clearInterval(presTick); };
 }
 
 // ============================================================
