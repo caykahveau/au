@@ -10,7 +10,7 @@ import {
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
-  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, setStaffNote, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
+  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, setStaffNote, closedText, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
@@ -447,6 +447,8 @@ function ordersTab(box, P) {
         r.opts.size ? h('span', { class: 'sum-opts' }, [...r.opts].map(([k, v]) => `${k} ×${v}`).join(' · ')) : null)))));
   }
 
+  const actorName = () => (session.isAdmin ? 'Yönetici' : session.staffName || 'Görevli');
+
   // Görevliden kişiye yazılı geri bildirim
   function noteModal(o) {
     const input = h('textarea', { class: 'input', rows: '3', maxlength: '200', placeholder: 'Örn: 5 dakikaya getiriyorum' });
@@ -476,7 +478,7 @@ function ordersTab(box, P) {
     const prep = minutesBetween(o.createdAt, o.times?.ready);
     const waiting = OPEN_STATUSES.includes(o.status) ? minutesBetween(o.createdAt, new Date()) : null;
     const go = (st) => async () => {
-      try { await setOrderStatus(o.id, st); } catch (e) { errToast(e); }
+      try { await setOrderStatus(o.id, st, actorName()); } catch (e) { errToast(e); }
     };
     const late = (o.status === 'new' || o.status === 'preparing') && waiting != null && waiting >= 10;
     return h('article', { class: `order s-${o.status}` + (fresh.has(o.id) ? ' fresh' : '') + (late ? ' late' : '') + (o.status === 'new' ? ' alert-new' : '') },
@@ -492,6 +494,7 @@ function ordersTab(box, P) {
       o.voice ? voicePlayer(o) : null,
       o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
       o.staffNote ? h('div', { class: 'staff-note' }, '💬 Görevli notu: ' + o.staffNote) : null,
+      closedText(o) ? h('div', { class: 'muted small' }, closedText(o)) : null,
       h('div', { class: 'meta' },
         h('span', { class: `status s-${o.status}` }, STATUS[o.status].label),
         late ? h('span', { class: 'late-tag' }, '⚠ Gecikti') : null,
@@ -1259,7 +1262,7 @@ function settingsTab(box, P) {
         if (!confirm(`${open.length} açık sipariş "Teslim edildi" olarak kapatılsın mı?`)) return;
         try {
           const batch = writeBatch(db);
-          open.forEach((o) => batch.update(doc(db, 'orders', o.id), { status: 'delivered', 'times.delivered': serverTimestamp() }));
+          open.forEach((o) => batch.update(doc(db, 'orders', o.id), { status: 'delivered', statusBy: 'Gün sonu (yönetici)', 'times.delivered': serverTimestamp() }));
           await batch.commit();
           toast('Gün sonu tamamlandı', 'ok');
         } catch (e) { errToast(e); }

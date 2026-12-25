@@ -95,9 +95,11 @@ export async function placeOrder({ identity, items, note, voice }) {
   return { id: orderRef.id, number };
 }
 
-export function setOrderStatus(orderId, status) {
+// by: durumu değiştiren kişi (kartta "İptal eden / Teslim eden" olarak görünür)
+export function setOrderStatus(orderId, status, by) {
   return updateDoc(doc(db, 'orders', orderId), {
     status,
+    statusBy: String(by || '').slice(0, 60),
     ['times.' + status]: serverTimestamp()
   });
 }
@@ -150,9 +152,16 @@ export function answerCall(callId, by, logId) {
   return batch.commit();
 }
 
+export function closedText(o) {
+  if (o.status !== 'cancelled' && o.status !== 'delivered') return '';
+  const what = o.status === 'cancelled' ? 'İptal eden' : 'Teslim eden';
+  const at = o.times?.[o.status]?.toDate?.();
+  return `${what}: ${o.statusBy || 'bilinmiyor'}${at ? ' · ' + at.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : ''}`;
+}
+
 // Sipariş sahibi: yalnızca "yeni" siparişini iptal edebilir (güvenlik kuralıyla da zorunlu).
 export function cancelOwnOrder(orderId) {
-  return setOrderStatus(orderId, 'cancelled');
+  return setOrderStatus(orderId, 'cancelled', 'Siparişi veren');
 }
 
 // ---------- Stokta yok: "Gelince haber ver" ----------

@@ -4,7 +4,7 @@ import { drinkArt } from './drink-art.js';
 import {
   db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where
 } from './firebase.js';
-import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone, DEFAULT_CALL_PHRASES } from './data.js';
+import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, closedText, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone, DEFAULT_CALL_PHRASES } from './data.js';
 import * as store from './store.js';
 import { itemsText } from './stats.js';
 import { voiceSupported, voiceMessageModal } from './voice-msg.js';
@@ -610,6 +610,7 @@ export function myOrdersView(main, _args, ctx) {
     o.voice ? h('div', {}, itemsText(o)) : null,
     o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
     o.staffNote ? h('div', { class: 'staff-note' }, '💬 Görevli: ' + o.staffNote) : null,
+    closedText(o) ? h('div', { class: 'muted small' }, closedText(o)) : null,
     o.status === 'new'
       ? h('div', { class: 'actions' }, h('button', {
           class: 'btn sm danger',
