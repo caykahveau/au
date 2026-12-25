@@ -40,7 +40,7 @@ service cloud.firestore {
     function validNewOrder() {
       let d = request.resource.data;
       return d.keys().hasOnly(['number', 'dayKey', 'customerType', 'userId', 'name', 'qrId', 'qrName',
-                               'ownerUid', 'items', 'note', 'status', 'createdAt', 'times', 'voice'])
+                               'ownerUid', 'items', 'note', 'status', 'createdAt', 'times'])
         && d.keys().hasAll(['number', 'dayKey', 'customerType', 'name', 'ownerUid', 'items', 'status', 'createdAt'])
         && d.ownerUid == request.auth.uid
         && d.status == 'new'
@@ -51,11 +51,7 @@ service cloud.firestore {
         && isMember()
         && d.userId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId
         && d.name is string && d.name.size() > 0 && d.name.size() <= 60
-        && d.items is list
-        // sesli mesaj: içecek listesi boş, voice = saniye; normal sipariş: en az bir içecek
-        && (('voice' in d)
-              ? (d.voice is int && d.voice >= 1 && d.voice <= 15 && d.items.size() == 0)
-              : (d.items.size() > 0 && d.items.size() <= 30))
+        && d.items is list && d.items.size() > 0 && d.items.size() <= 30
         && (!('note' in d) || (d.note is string && d.note.size() <= 300))
         && (!('times' in d) || (d.times is map && d.times.size() == 0));
     }
@@ -168,11 +164,11 @@ service cloud.firestore {
         || ((isAdmin() || isStaff())
           && request.resource.data.status == 'done'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt', 'handledBy']))
-        // yönetici / görevli: açık çağrıya not yazar
+        // yönetici / görevli: açık çağrıya yazılı yanıt
         || ((isAdmin() || isStaff())
           && resource.data.status == 'open'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply'])
-          && request.resource.data.reply is string && request.resource.data.reply.size() <= 200);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply', 'repliedBy'])
+          && request.resource.data.reply is string && request.resource.data.reply.size() <= 100);
 
       allow delete: if isAdmin();
     }
@@ -197,16 +193,17 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/calls/$(request.auth.uid)).data.get('logId', '') == logId;
 
       allow update:
+        // yönetici / görevli: açık çağrıya yazılı yanıt
+        if ((isAdmin() || isStaff())
+          && resource.data.status == 'open'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply', 'repliedBy'])
+          && request.resource.data.reply is string && request.resource.data.reply.size() <= 100);
+      allow update:
         // yönetici / görevli: açık çağrıyı "ilgilenildi" yapar
         if ((isAdmin() || isStaff())
           && resource.data.status == 'open'
           && request.resource.data.status == 'done'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt', 'handledBy']))
-        // yönetici / görevli: açık çağrıya not yazar
-        || ((isAdmin() || isStaff())
-          && resource.data.status == 'open'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply'])
-          && request.resource.data.reply is string && request.resource.data.reply.size() <= 200)
         // çağıran: açık çağrısını iptal eder
         || (signedIn() && resource.data.ownerUid == request.auth.uid
           && resource.data.status == 'open'
@@ -236,25 +233,6 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 
-    // ---------- Sesli mesaj kayıtları ----------
-    // Belge kimliği = sipariş kimliği; sipariş ile aynı işlemde yazılır.
-    match /orderAudio/{orderId} {
-      allow read: if isAdmin() || isStaff()
-        || (signedIn() && resource.data.ownerUid == request.auth.uid);
-
-      allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['ownerUid', 'data', 'createdAt'])
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.data is string && request.resource.data.data.size() <= 400000
-        && !exists(/databases/$(database)/documents/orders/$(orderId))
-        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.ownerUid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.get('voice', 0) > 0;
-
-      allow delete: if isAdmin() || isStaff()
-        || (signedIn() && resource.data.ownerUid == request.auth.uid);
-    }
-
     // ---------- Siparişler ----------
     match /orders/{orderId} {
       // Yönetici ve görevli hepsini, diğerleri yalnızca kendi siparişlerini görür
@@ -264,22 +242,17 @@ service cloud.firestore {
       allow create: if signedIn() && orderingOpen() && validNewOrder();
 
       // Yönetici her şeyi güncelleyebilir.
-      // Görevli yalnızca durumu (status), zaman damgalarını (times) ve kişiye yazdığı notu (staffNote) değiştirebilir.
+      // Görevli yalnızca durumu (status) ve zaman damgalarını (times) değiştirebilir.
       // Sipariş sahibi yalnızca "yeni" durumdaki siparişini iptal edebilir.
       allow update: if isAdmin()
         || (isStaff()
             && request.resource.data.status in ['new', 'preparing', 'ready', 'delivered', 'cancelled']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times', 'staffNote', 'statusBy'])
-            && request.resource.data.get('statusBy', '') is string
-            && request.resource.data.get('statusBy', '').size() <= 60
-            && request.resource.data.get('staffNote', '') is string
-            && request.resource.data.get('staffNote', '').size() <= 200)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times']))
         || (signedIn()
             && resource.data.ownerUid == request.auth.uid
             && resource.data.status == 'new'
             && request.resource.data.status == 'cancelled'
-            && request.resource.data.get('statusBy', '') in ['', 'Siparişi veren']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times', 'statusBy']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times']));
 
       allow delete: if isAdmin();
     }
