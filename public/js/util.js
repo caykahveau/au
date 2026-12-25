@@ -1,4 +1,5 @@
 // Küçük yardımcılar: DOM, tarih, bildirim, modal, ses.
+import { ic } from './icons.js';
 
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -105,7 +106,7 @@ export function modal(title, body, opts = {}) {
     h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' },
       h('div', { class: 'sheet-head' },
         h('h3', {}, title),
-        h('button', { class: 'icon-btn', 'aria-label': 'Kapat', onclick: () => close() }, '✕')),
+        h('button', { class: 'icon-btn', 'aria-label': 'Kapat', onclick: () => close() }, ic('close', 20))),
       h('div', { class: 'sheet-body' }, body)));
   document.body.append(overlay);
   function close() {
@@ -156,22 +157,6 @@ export function unlockAudio() {
 export function audioReady() { return !!actx && actx.state === 'running'; }
 export function soundOn() { return localStorage.getItem('cay.sound') !== '0'; }
 export function setSound(on) { localStorage.setItem('cay.sound', on ? '1' : '0'); }
-// Kırmızı zil simgesi (emoji rengi cihaza göre değiştiği için SVG). outline=true: koyu/renkli zeminlerde beyaz çerçeve.
-export function redBell(size = 24, outline = false) {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('viewBox', '0 0 32 32');
-  s.setAttribute('width', String(size));
-  s.setAttribute('height', String(size));
-  s.setAttribute('aria-hidden', 'true');
-  s.style.verticalAlign = 'middle';
-  s.style.flex = 'none';
-  const o = outline ? ' stroke="#fff" stroke-width="2" paint-order="stroke" stroke-linejoin="round"' : '';
-  s.innerHTML = `<circle cx="16" cy="6.5" r="2.4" fill="#991b1b"${o}/>`
-    + `<path d="M5 22a11 11 0 0 1 22 0z" fill="#dc2626"${o}/>`
-    + '<path d="M9.5 19.5a7 7 0 0 1 4.6-5.6" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.8" stroke-linecap="round"/>'
-    + `<rect x="3" y="22" width="26" height="4.2" rx="2.1" fill="#991b1b"${o}/>`;
-  return s;
-}
 
 // Personel çağrısı zili: sipariş sesinden (kısa, tiz "bip-bip-bip") açıkça ayrılsın diye
 // gerçek bir kapı zili gibi tınlar: alçak, çan tınılı, uzun yankılı "dııng-dooong" (2 tekrar, ~3 sn).
@@ -220,17 +205,4 @@ export function beep() {
       o.stop(now + t + 0.18);
     });
   } catch { /* yoksay */ }
-}
-
-// Diyafon simgesi (masaüstü konuşma cihazı: hoparlör ızgarası, ışık ve konuşma tuşu)
-export function intercom(size = 44) {
-  const t = document.createElement('template');
-  t.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:middle">
-    <rect x="9" y="3" width="30" height="42" rx="6" fill="#37474f"/>
-    <rect x="13" y="7" width="22" height="21" rx="3" fill="#cfd8dc"/>
-    <path d="M17 12h14M17 16h14M17 20h14M17 24h14" stroke="#37474f" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="16" cy="36" r="2.5" fill="#4caf50"/>
-    <rect x="22" y="31" width="13" height="10" rx="3" fill="#e53935"/>
-  </svg>`;
-  return t.content.firstElementChild;
 }

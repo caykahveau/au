@@ -6,7 +6,7 @@ import {
 } from './firebase.js';
 import {
   h, toast, modal, copyText, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
-  minutesBetween, durText, toDate, beep, bell, redBell, soundOn, setSound, unlockAudio, resizeImage, avatar
+  minutesBetween, durText, toDate, beep, bell, soundOn, setSound, unlockAudio, resizeImage, avatar
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
@@ -14,6 +14,8 @@ import {
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
+import { ic } from './icons.js';
+import { lunchTab, lunchView } from './lunch.js';
 
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
 const baseUrl = () => location.href.split('#')[0];
@@ -23,16 +25,16 @@ const PRESENCE_FRESH_MS = 150000;
 const presenceOpen = (p) => !!p && p.visible === true && Date.now() - (toDate(p.lastSeen)?.getTime() ?? 0) < PRESENCE_FRESH_MS;
 const presenceText = (p) => {
   if (!p) return 'Henüz açmadı';
-  if (presenceOpen(p)) return '🟢 Açık';
+  if (presenceOpen(p)) return 'Açık';
   const d = toDate(p.lastSeen);
-  if (!d) return '⚪ Son görülme: …';
+  if (!d) return 'Son görülme: …';
   const today = d.toDateString() === new Date().toDateString();
-  return '⚪ Son görülme: ' + (today ? fmtTime(d) : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ' ' + fmtTime(d));
+  return 'Son görülme: ' + (today ? fmtTime(d) : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ' ' + fmtTime(d));
 };
 async function dropPresence() {
   try { if (session.user) await deleteDoc(doc(db, 'presence', session.user.uid)); } catch { /* yoksay */ }
 }
-const staffIcon = (g) => (g === 'female' ? '👩‍🍳' : g === 'male' ? '👨‍🍳' : '🧑‍🍳');
+const staffIcon = (g) => ic(g === 'female' ? 'staffF' : 'staff', 26);
 
 export function adminView(main, [tab], ctx) {
   ctx.setTitle('Yönetim', '#/');
@@ -45,11 +47,12 @@ export function adminView(main, [tab], ctx) {
 //  PANEL
 // ============================================================
 const TABS = [
-  ['orders', '🧾 Siparişler'], ['menu', '☕ Menü'], ['users', '👥 Kişiler'],
-  ['calls', '🛎️ Çağrılar'], ['alerts', '🔔 Haber Ver'], ['reports', '📊 Raporlar'], ['staff', '🧑‍🍳 Görevliler'], ['settings', '⚙️ Ayarlar']
+  ['orders', 'Siparişler', 'list'], ['menu', 'Menü', 'cup'], ['users', 'Kişiler', 'users'],
+  ['calls', 'Çağrılar', 'bell'], ['alerts', 'Haber Ver', 'alert'], ['lunch', 'Yemek Listesi', 'lunch'], ['reports', 'Raporlar', 'chart'], ['staff', 'Görevliler', 'staff'], ['settings', 'Ayarlar', 'gear']
 ];
 // Görevli yalnızca Siparişler sekmesini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
-const STAFF_TABS = TABS.filter(([k]) => k === 'orders');
+const STAFF_TABS = TABS.filter(([k]) => k === 'orders' || k === 'lunch');
+const staffLunchTab = (box) => lunchView(box, [], { setTitle: () => {} });
 
 function panel(main, startTab) {
   const tabs = session.isAdmin ? TABS : STAFF_TABS;
@@ -69,11 +72,56 @@ function panel(main, startTab) {
   const presBox = h('div', { class: 'presence' });
   main.append(h('div', { class: 'sticky-head' }, callBox, banner, pushBox, session.isAdmin ? presBox : null, tabsBar), body);
 
+  // ---- Çay ocağı ayrımı: görevli yalnızca kendi ocağının sipariş ve çağrılarını görür ----
+  // Ocağı seçilmemiş kişi ya da görevli herkesi kapsar (sunucudaki bildirim kuralıyla aynı). Yönetici hepsini görür.
+  let dead = false;
+  let myStation = '';
+  let stationNames = DEFAULT_STATIONS;
+  let userStation = {}; // userId -> ocak
+  const memberUser = {}; // oturum uid -> userId (çağrıyı yapan kişi)
+  const visibleUser = (userId) => {
+    if (!session.isStaff || !stationNames.includes(myStation)) return true;
+    const theirs = userStation[userId];
+    return !stationNames.includes(theirs) || theirs === myStation;
+  };
+  const mineOrder = (o) => visibleUser(o.userId);
+  const mineCall = (c) => visibleUser(memberUser[c.ownerUid || c.id]);
+  const resolveCallers = async (list) => {
+    if (!session.isStaff) return;
+    const uids = [...new Set(list.map((c) => c.ownerUid || c.id))].filter((u) => !(u in memberUser));
+    await Promise.all(uids.map(async (u) => {
+      try { memberUser[u] = (await getDoc(doc(db, 'members', u))).data()?.userId || ''; } catch (e) { console.warn(e); }
+    }));
+  };
+
+  let stationSig = '';
+  let stationReady = false;
+  const stationUnsubs = [];
+  const stationChanged = () => {
+    const sig = JSON.stringify([myStation, stationNames, userStation]);
+    if (sig === stationSig) return;
+    stationSig = sig;
+    if (!stationReady) return;
+    todayOrders = rawToday.filter(mineOrder);
+    openCalls = rawCalls.filter(mineCall);
+    renderTabs();
+    renderCalls();
+    mountTab();
+  };
+  const watchFirst = (ref, apply) => new Promise((resolve) => {
+    stationUnsubs.push(onSnapshot(ref, (s) => { apply(s); stationChanged(); resolve(); }, (e) => { console.warn(e); resolve(); }));
+  });
+  const stationLoaded = session.isStaff ? Promise.all([
+    watchFirst(doc(db, 'staff', session.user.uid), (s) => { myStation = s.data()?.station || ''; }),
+    watchFirst(doc(db, 'settings', 'app'), (s) => { const l = s.data()?.stations; stationNames = Array.isArray(l) ? l : DEFAULT_STATIONS; }),
+    watchFirst(collection(db, 'users'), (snap) => { userStation = Object.fromEntries(snap.docs.map((d) => [d.id, d.data().station || ''])); })
+  ]) : Promise.resolve();
+
   // ---- Görevli varlığı ----
   let presence = [];
   const renderPresence = () => {
     const open = presence.filter(presenceOpen).map((p) => p.name).sort((a, b) => String(a).localeCompare(String(b), 'tr'));
-    presBox.textContent = open.length ? `🧑‍🍳 Uygulamayı açık tutan görevli: ${open.join(', ')}` : '🧑‍🍳 Şu an uygulaması açık görevli yok';
+    presBox.textContent = open.length ? `Uygulamayı açık tutan görevli: ${open.join(', ')}` : 'Şu an uygulaması açık görevli yok';
     presBox.classList.toggle('none', !open.length);
   };
   const beat = () => {
@@ -92,12 +140,12 @@ function panel(main, startTab) {
     const sup = pushSupport();
     if (sup === 'not-configured' || sup === 'unsupported') { pushBox.replaceChildren(); return; }
     if (sup === 'need-install') {
-      pushBox.replaceChildren(h('div', { class: 'alert warn' }, '📲 iPhone\'da ekran kapalıyken bildirim için: Safari\'de Paylaş → "Ana Ekrana Ekle", sonra uygulamayı ana ekrandan açıp giriş yapın.'));
+      pushBox.replaceChildren(h('div', { class: 'alert warn' }, 'iPhone\'da ekran kapalıyken bildirim için: Safari\'de Paylaş → "Ana Ekrana Ekle", sonra uygulamayı ana ekrandan açıp giriş yapın.'));
       return;
     }
     if (pushPermission() === 'granted' && hasToken()) { pushBox.replaceChildren(); return; }
     if (pushPermission() === 'denied') {
-      pushBox.replaceChildren(h('div', { class: 'alert warn' }, '🔕 Bildirim izni engelli. Tarayıcı/telefon ayarlarından bu site için bildirime izin verin, sonra sayfayı yenileyin.'));
+      pushBox.replaceChildren(h('div', { class: 'alert warn' }, 'Bildirim izni engelli. Tarayıcı/telefon ayarlarından bu site için bildirime izin verin, sonra sayfayı yenileyin.'));
       return;
     }
     const btn = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
@@ -108,7 +156,7 @@ function panel(main, startTab) {
       renderPush();
     } }, 'Bildirimleri aç');
     pushBox.replaceChildren(h('div', { class: 'alert warn', style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } },
-      h('span', { style: { flex: '1 1 220px' } }, '📲 Telefon ekranı kapalıyken de yeni sipariş bildirimi almak için bildirimleri açın.'), btn));
+      h('span', { style: { flex: '1 1 220px' } }, 'Telefon ekranı kapalıyken de yeni sipariş bildirimi almak için bildirimleri açın.'), btn));
   }
   renderPush();
   refreshPush().then(renderPush).catch((e) => console.warn('Bildirim jetonu yenilenemedi', e));
@@ -116,6 +164,8 @@ function panel(main, startTab) {
   // ---- Personel çağrıları (müşteri "Personel çağır" dediğinde zil + kısa mesaj) ----
   const CALL_STALE = 3 * 60 * 60 * 1000; // 3 saatten eski cevapsız çağrılar ne çalar ne gösterilir
   let openCalls = [];
+  let rawCalls = [];
+  let callChain = Promise.resolve();
   let firstCalls = true;
   let unsubCalls = null;
   const callSubs = new Set();
@@ -128,34 +178,40 @@ function panel(main, startTab) {
     callSubs.forEach((cb) => cb());
     callBox.replaceChildren(...openCalls.map((c) => h('div', { class: 'call-row' },
       h('div', { class: 'call-txt' },
-        h('b', {}, h('span', { class: 'bell' }, redBell(26)), ` ${c.name}${c.qrName ? ' · ' + c.qrName : ''}`),
+        h('b', {}, h('span', { class: 'bell' }, ic('bell', 26)), ` ${c.name}${c.qrName ? ' · ' + c.qrName : ''}`),
         c.message ? h('div', { class: 'call-msg' }, c.message) : null,
         h('small', {}, `${fmtTime(c.createdAt)} · ${durText(minutesBetween(c.createdAt, new Date()))} önce`)),
       h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
         e.currentTarget.disabled = true;
         try { await answerCall(c.id, session.isAdmin ? 'Yönetici' : session.staffName, c.logId); } catch (err) { errToast(err); e.currentTarget.disabled = false; }
-      } }, '✓ İlgilendim'))));
+      } }, ic('check'), ' İlgilendim'))));
   }
 
   function startCalls() {
     unsubCalls = onSnapshot(query(collection(db, 'calls'), where('status', '==', 'open')), (snap) => {
-      const now = Date.now();
-      openCalls = snap.docs.map(dataOf)
-        .filter((c) => now - (toDate(c.createdAt)?.getTime() ?? now) < CALL_STALE)
-        .sort((a, b) => (toDate(a.createdAt)?.getTime() ?? 0) - (toDate(b.createdAt)?.getTime() ?? 0));
-      let ring = firstCalls && openCalls.length > 0;
-      if (!firstCalls) {
-        for (const ch of snap.docChanges()) {
-          if ((ch.type === 'added' || ch.type === 'modified') && !ch.doc.metadata.hasPendingWrites) {
-            const c = dataOf(ch.doc);
-            toast(h('span', {}, redBell(22, true), ` Personel çağrısı: ${c.name}${c.message ? ' — ' + c.message : ''}`), 'new', 8000);
+      const all = snap.docs.map(dataOf);
+      const changed = snap.docChanges()
+        .filter((ch) => (ch.type === 'added' || ch.type === 'modified') && !ch.doc.metadata.hasPendingWrites)
+        .map((ch) => dataOf(ch.doc));
+      callChain = callChain.then(async () => {
+        await resolveCallers(all);
+        if (dead) return;
+        const now = Date.now();
+        const fresh = (c) => now - (toDate(c.createdAt)?.getTime() ?? now) < CALL_STALE;
+        rawCalls = all.filter(fresh)
+          .sort((a, b) => (toDate(a.createdAt)?.getTime() ?? 0) - (toDate(b.createdAt)?.getTime() ?? 0));
+        openCalls = rawCalls.filter(mineCall);
+        let ring = firstCalls && openCalls.length > 0;
+        if (!firstCalls) {
+          for (const c of changed.filter(mineCall)) {
+            toast(h('span', {}, ic('bell', 22), ` Personel çağrısı: ${c.name}${c.message ? ' — ' + c.message : ''}`), 'new', 8000);
             ring = true;
           }
         }
-      }
-      firstCalls = false;
-      if (ring && soundOn()) bell();
-      renderCalls();
+        firstCalls = false;
+        if (ring && soundOn()) bell();
+        renderCalls();
+      }).catch((e) => console.warn(e));
     }, errToast);
   }
 
@@ -165,7 +221,10 @@ function panel(main, startTab) {
     watchToday(cb) { subs.add(cb); return () => subs.delete(cb); },
     openCalls: () => openCalls,
     watchCalls(cb) { callSubs.add(cb); return () => callSubs.delete(cb); },
-    paintCallBox: () => paintCallBox()
+    paintCallBox: () => paintCallBox(),
+    mineOrder,
+    mineCall,
+    resolveCallers
   };
 
   function newCount() { return todayOrders.filter((o) => o.status === 'new').length; }
@@ -173,19 +232,19 @@ function panel(main, startTab) {
   function renderBanner() {
     const n = newCount();
     banner.classList.toggle('hidden', n === 0);
-    banner.textContent = n === 1 ? '🔔 1 yeni sipariş bekliyor' : `🔔 ${n} yeni sipariş bekliyor`;
+    banner.replaceChildren(ic('alert'), ` ${n} yeni sipariş bekliyor`);
   }
 
   function renderTabs() {
     const n = newCount();
     renderBanner();
-    tabsBar.replaceChildren(...tabs.map(([k, label]) => h('button', {
+    tabsBar.replaceChildren(...tabs.map(([k, label, icn]) => h('button', {
       class: 'tab' + (k === 'alerts' ? ' tab-red' : '') + (k === current ? ' on' : ''),
       onclick: () => switchTab(k)
-    }, label, k === 'orders' && n > 0 ? h('span', { class: 'cnt' }, n) : null)),
+    }, ic(icn), ' ' + label, k === 'orders' && n > 0 ? h('span', { class: 'cnt' }, n) : null)),
       ...(session.isAdmin ? [] : [
         h('span', { class: 'muted', style: { alignSelf: 'center', padding: '0 10px', whiteSpace: 'nowrap' } },
-          `${staffIcon(session.staffGender)} ${session.staffName}`),
+          staffIcon(session.staffGender), ` ${session.staffName}`),
         h('button', { class: 'tab', onclick: async () => {
           const np = prompt('Yeni şifreniz (en az 6 karakter):');
           if (np == null) return;
@@ -194,10 +253,10 @@ function panel(main, startTab) {
             if (e.code === 'auth/requires-recent-login') toast('Çıkış yapıp tekrar girin, sonra yeniden deneyin', 'err', 5000);
             else errToast(e);
           }
-        } }, '🔑 Şifremi değiştir'),
+        } }, ic('key'), ' Şifremi değiştir'),
         h('button', { class: 'tab', onclick: async () => {
           try { await dropPresence(); await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
-        } }, '🚪 Çıkış')]));
+        } }, ic('out'), ' Çıkış')]));
   }
 
   function switchTab(k) {
@@ -210,22 +269,24 @@ function panel(main, startTab) {
   function mountTab() {
     if (tabCleanup) { try { tabCleanup(); } catch (e) { console.error(e); } tabCleanup = null; }
     body.replaceChildren();
-    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab }[current];
+    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: session.isAdmin ? lunchTab : staffLunchTab }[current];
     tabCleanup = fn(body, P) || null;
   }
 
   // Bugünün siparişlerini her zaman dinle (yeni sipariş sesi için)
+  let rawToday = [];
   function startToday() {
     if (unsubToday) unsubToday();
     firstSnap = true;
     unsubToday = onSnapshot(query(collection(db, 'orders'), where('dayKey', '==', today)), (snap) => {
-      todayOrders = snap.docs.map(dataOf);
+      rawToday = snap.docs.map(dataOf);
+      todayOrders = rawToday.filter(mineOrder);
       if (!firstSnap) {
         for (const ch of snap.docChanges()) {
           if (ch.type === 'added' && !ch.doc.metadata.hasPendingWrites) {
             const o = dataOf(ch.doc);
-            if (o.status === 'new') {
-              toast(`🔔 Yeni sipariş #${o.number} — ${o.name}`, 'new', 6000);
+            if (o.status === 'new' && mineOrder(o)) {
+              toast(h('span', {}, ic('alert'), ` Yeni sipariş #${o.number} — ${o.name}`), 'new', 6000);
               if (soundOn()) beep();
             }
           }
@@ -240,7 +301,7 @@ function panel(main, startTab) {
   // Gece yarısı geçişi
   const dayTimer = setInterval(() => {
     const k = dayKey();
-    if (k !== today) { today = k; todayOrders = []; startToday(); subs.forEach((f) => f([])); }
+    if (k !== today) { today = k; rawToday = []; todayOrders = []; if (stationReady) startToday(); subs.forEach((f) => f([])); }
   }, 60000);
 
   // Tekrarlayan alarm: "Yeni" durumda bekleyen sipariş varken her 30 saniyede bir ses çalar.
@@ -252,7 +313,7 @@ function panel(main, startTab) {
     const calls = openCalls.length;
     if (calls > 0 || n > 0) {
       flip = !flip;
-      const alert = calls > 0 ? `🛎️ Personel çağrısı${calls > 1 ? ` (${calls})` : ''}` : `🔔 (${n}) Yeni sipariş`;
+      const alert = calls > 0 ? `Personel çağrısı${calls > 1 ? ` (${calls})` : ''}` : `(${n}) Yeni sipariş`;
       document.title = flip ? alert : baseTitle;
     } else { document.title = baseTitle; }
   }, 1000);
@@ -276,12 +337,19 @@ function panel(main, startTab) {
   lockScreen();
 
   beat();
-  startToday();
-  startCalls();
   renderTabs();
   mountTab();
+  // Siparişleri, ocak bilgisi geldikten sonra dinle (başka ocağın siparişi bir an bile görünmesin / çalmasın)
+  stationLoaded.then(() => {
+    if (dead) return;
+    stationReady = true;
+    startToday();
+    startCalls();
+  });
 
   return () => {
+    dead = true;
+    stationUnsubs.forEach((u) => u());
     clearInterval(dayTimer);
     clearInterval(alarmTimer);
     clearInterval(callTimer);
@@ -318,13 +386,13 @@ function ordersTab(box, P) {
     unlockAudio(); setSound(!soundOn()); paintSound();
     if (soundOn()) beep();
   } });
-  const paintSound = () => { soundBtn.textContent = soundOn() ? '🔔 Ses açık' : '🔕 Ses kapalı'; };
+  const paintSound = () => { soundBtn.replaceChildren(ic(soundOn() ? 'alert' : 'mute'), soundOn() ? ' Ses açık' : ' Ses kapalı'); };
   paintSound();
   const dayNote = h('div', { class: 'daynote' });
   const paintDay = () => {
     const isToday = date === P.today();
     dayNote.className = 'daynote' + (isToday ? '' : ' past');
-    dayNote.textContent = isToday ? `Bugün · ${fmtDay(date)}` : `⚠ Geçmiş gün: ${fmtDay(date)}`;
+    dayNote.replaceChildren(...(isToday ? [`Bugün · ${fmtDay(date)}`] : [ic('warn'), ` Geçmiş gün: ${fmtDay(date)}`]));
   };
   const filters = h('div', { class: 'chips' });
   const summary = h('div');
@@ -334,7 +402,7 @@ function ordersTab(box, P) {
     h('div', { class: 'toolbar' },
       h('button', { class: 'btn sm ghost', onclick: () => { date = P.today(); dateInput.value = date; subscribe(); } }, 'Bugün'),
       dateInput, soundBtn,
-      session.isAdmin ? h('button', { class: 'btn sm ghost', style: { color: 'var(--err)' }, onclick: clearDay }, '🗑 Günü temizle') : null),
+      session.isAdmin ? h('button', { class: 'btn sm ghost', style: { color: 'var(--err)' }, onclick: clearDay }, ic('trash'), ' Günü temizle') : null),
     dayNote, filters, summary, list);
   paintDay();
 
@@ -394,22 +462,22 @@ function ordersTab(box, P) {
     const state = live ? 'Bekliyor' : c.status === 'done' ? 'İlgilenildi' : c.status === 'cancelled' ? 'İptal' : 'Cevapsız';
     return h('article', { class: 'order call' + (live ? ' s-new alert-new' : c.status === 'done' ? ' s-delivered' : ' s-cancelled') },
       h('div', { class: 'order-top' },
-        redBell(36),
+        ic('bell', 36),
         h('span', { class: 'order-no' }, 'Çağrı'),
         h('strong', {}, c.name),
         h('span', { class: 'order-time' }, fmtTime(c.createdAt))),
       h('ul', { class: 'items' }, h('li', {}, c.message || 'Personel çağırıyor')),
-      c.reply ? h('div', { class: 'note' }, `💬 ${c.repliedBy ? c.repliedBy + ': ' : ''}${c.reply}`) : null,
+      c.reply ? h('div', { class: 'note' }, ic('note'), ` ${c.repliedBy ? c.repliedBy + ': ' : ''}${c.reply}`) : null,
       h('div', { class: 'meta' },
         h('span', { class: 'status' }, state),
-        live ? h('span', { class: 'wait' }, `⏱ ${durText(minutesBetween(c.createdAt, new Date()))} önce`) : null,
+        live ? h('span', { class: 'wait' }, ic('clock'), ` ${durText(minutesBetween(c.createdAt, new Date()))} önce`) : null,
         c.status === 'done' && c.handledBy ? h('span', {}, `${c.handledBy} · ${fmtTime(c.handledAt)}`) : null),
       live ? h('div', { class: 'actions' },
         h('button', { class: 'btn next ok', type: 'button', onclick: async (e) => {
           e.currentTarget.disabled = true;
           try { await answerCall(live.id, session.isAdmin ? 'Yönetici' : session.staffName, c.id); } catch (err) { errToast(err); render(); }
-        } }, '✓ İlgilendim'),
-        h('button', { class: 'btn', type: 'button', style: { flex: '1 1 100%' }, onclick: () => replyModal(c, live.id) }, '💬 Yanıt yaz')) : null);
+        } }, ic('check'), ' İlgilendim'),
+        h('button', { class: 'btn', type: 'button', style: { flex: '1 1 100%' }, onclick: () => replyModal(c, live.id) }, ic('note'), ' Yanıt yaz')) : null);
   }
 
   function render() {
@@ -446,7 +514,7 @@ function ordersTab(box, P) {
     if (!m.size) { summary.replaceChildren(); return; }
     const rows = [...m.entries()].sort((a, b) => b[1].qty - a[1].qty);
     summary.replaceChildren(h('div', { class: 'sum-card' },
-      h('div', { class: 'sum-title' }, `🧮 Hazırlanacak toplam: ${total} içecek`),
+      h('div', { class: 'sum-title' }, ic('calc'), ` Hazırlanacak toplam: ${total} içecek`),
       h('div', { class: 'sum-list' }, rows.map(([name, r]) => h('div', { class: 'sum-item' },
         h('b', {}, `${r.qty} × ${name}`),
         r.opts.size ? h('span', { class: 'sum-opts' }, [...r.opts].map(([k, v]) => `${k} ×${v}`).join(' · ')) : null)))));
@@ -470,18 +538,18 @@ function ordersTab(box, P) {
         h('span', { class: 'order-time' }, fmtTime(o.createdAt))),
       h('ul', { class: 'items' }, (o.items || []).map((i) => h('li', {}, h('b', {}, `${i.qty} ×`), ' ', i.name,
         i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
-      o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
+      o.note ? h('div', { class: 'note' }, ic('note'), ' ' + o.note) : null,
       h('div', { class: 'meta' },
         h('span', { class: `status s-${o.status}` }, STATUS[o.status].label),
-        late ? h('span', { class: 'late-tag' }, '⚠ Gecikti') : null,
+        late ? h('span', { class: 'late-tag' }, ic('warn'), ' Gecikti') : null,
         waiting != null ? h('span', {
           class: 'wait' + ((o.status === 'new' || o.status === 'preparing')
             ? (waiting >= 10 ? ' wait-late' : waiting >= 5 ? ' wait-warn' : ' wait-ok') : '')
-        }, `⏱ ${durText(waiting)} önce`) : null,
+        }, ic('clock'), ` ${durText(waiting)} önce`) : null,
         prep != null && o.status !== 'cancelled' ? h('span', {}, `Hazırlık süresi: ${durText(prep)}`) : null),
       h('div', { class: 'actions' },
         next ? h('button', { class: 'btn next' + (next === 'ready' || next === 'delivered' ? ' ok' : ''), onclick: go(next) },
-          next === 'preparing' ? '▶ Hazırlamaya başla' : next === 'ready' ? '✔ Hazır' : '📦 Teslim edildi') : null,
+          ic(next === 'preparing' ? 'play' : next === 'ready' ? 'check' : 'box'), next === 'preparing' ? ' Hazırlamaya başla' : next === 'ready' ? ' Hazır' : ' Teslim edildi') : null,
         ...Object.keys(STATUS).filter((s) => s !== o.status && s !== next).map((s) => h('button', {
           class: 'mini' + (s === 'cancelled' ? ' danger' : ''),
           onclick: s === 'cancelled'
@@ -494,7 +562,7 @@ function ordersTab(box, P) {
             if (!confirm(`#${o.number} numaralı sipariş (${o.name}) KALICI olarak silinsin mi?\nBu işlem geri alınamaz.`)) return;
             try { await deleteDoc(doc(db, 'orders', o.id)); toast('Sipariş silindi', 'ok'); } catch (e) { errToast(e); }
           }
-        }, '🗑 Sil') : null));
+        }, ic('trash'), ' Sil') : null));
   }
 
   function setOrders(list) {
@@ -513,7 +581,9 @@ function ordersTab(box, P) {
     if (unsubLog) unsubLog();
     calls = [];
     unsubLog = onSnapshot(query(collection(db, 'callLog'), where('dayKey', '==', date)), (snap) => {
-      calls = snap.docs.map(dataOf); render();
+      const all = snap.docs.map(dataOf);
+      const day = date;
+      P.resolveCallers(all).then(() => { if (day === date) { calls = all.filter(P.mineCall); render(); } });
     }, errToast);
     if (date === P.today()) {
       orders = P.getToday(); seen = new Set(orders.map((o) => o.id)); render();
@@ -521,7 +591,7 @@ function ordersTab(box, P) {
     } else {
       orders = []; render();
       unsub = onSnapshot(query(collection(db, 'orders'), where('dayKey', '==', date)), (snap) => {
-        orders = snap.docs.map(dataOf); render();
+        orders = snap.docs.map(dataOf).filter(P.mineOrder); render();
       }, errToast);
     }
   }
@@ -557,7 +627,7 @@ function menuTab(box) {
     if (!drinks.length) {
       list.replaceChildren(h('div', { class: 'card stack' },
         h('p', { style: { margin: 0 } }, 'Menü boş. Başlangıç menüsünü (çay, kahve ve diğer içecekler) tek dokunuşla yükleyebilirsiniz.'),
-        h('button', { class: 'btn', onclick: seed }, '⬇ Başlangıç menüsünü yükle')));
+        h('button', { class: 'btn', onclick: seed }, ic('download'), ' Başlangıç menüsünü yükle')));
       return;
     }
     const cats = [...new Set(drinks.map((d) => d.category || 'Diğer'))].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b, 'tr'));
@@ -574,7 +644,7 @@ function menuTab(box) {
       h('div', { class: 'ico' }, drinkArt(d, 44)),
       h('div', { class: 'txt' }, h('b', {}, d.name, out ? h('span', { class: 'stock-badge' }, 'Stokta yok') : null),
         h('span', { class: 'muted small' }, (d.optionChoices?.length ? `${d.optionLabel || 'Seçenek'}: ${d.optionChoices.join(', ')}` : 'Seçenek yok')),
-        waiting ? h('span', { class: 'muted small' }, `🔔 ${waiting} kişi haber bekliyor`) : null),
+        waiting ? h('span', { class: 'muted small' }, ic('alert'), ` ${waiting} kişi haber bekliyor`) : null),
       h('button', {
         class: 'btn sm' + (out ? '' : ' ghost'), type: 'button', title: out ? 'Tekrar stokta' : 'Stokta yok olarak işaretle',
         onclick: async () => {
@@ -583,16 +653,16 @@ function menuTab(box) {
             if (out && waiting) toast(`Stokta olarak işaretlendi. ${waiting} kişi haber bekliyor: "Haber Ver" sekmesinden bildirin.`, 'ok', 6000);
           } catch (err) { errToast(err); }
         }
-      }, out ? '✓ Geldi' : 'Stok yok'),
+      }, out ? [ic('check'), ' Geldi'] : 'Stok yok'),
       h('label', { class: 'switch', title: 'Aktif / Pasif' },
         h('input', { type: 'checkbox', checked: d.active !== false, onchange: async (e) => {
           try { await updateDoc(doc(db, 'drinks', d.id), { active: e.target.checked }); } catch (err) { errToast(err); }
         } }), h('span', { class: 'slider' })),
-      h('button', { class: 'icon-btn', 'aria-label': 'Düzenle', onclick: () => drinkForm(d, drinks) }, '✏️'),
+      h('button', { class: 'icon-btn', 'aria-label': 'Düzenle', onclick: () => drinkForm(d, drinks) }, ic('edit', 20)),
       h('button', { class: 'icon-btn', 'aria-label': 'Sil', onclick: async () => {
         if (!confirm(`"${d.name}" menüden silinsin mi?\n(Geçici olarak kaldırmak için sağdaki anahtarla pasife alabilirsiniz.)`)) return;
         try { await deleteDoc(doc(db, 'drinks', d.id)); toast('Silindi', 'ok'); } catch (err) { errToast(err); }
-      } }, '🗑'));
+      } }, ic('trash', 20)));
   }
 
   async function seed() {
@@ -620,11 +690,10 @@ function menuTab(box) {
 
 function drinkForm(d, all) {
   const isNew = !d;
-  d = d || { active: true, category: 'Çay', icon: '☕', optionLabel: '', optionChoices: [] };
+  d = d || { active: true, category: 'Çay', icon: '', optionLabel: '', optionChoices: [] };
   const f = {
     name: h('input', { class: 'input', value: d.name || '', placeholder: 'Örn: Latte', required: true }),
     category: h('input', { class: 'input', value: d.category || '', list: 'cats', placeholder: 'Çay, Kahve, Diğer…' }),
-    icon: h('input', { class: 'input', value: d.icon || '', placeholder: 'Emoji, örn: ☕', maxlength: '4' }),
     imageUrl: h('input', { class: 'input', value: d.imageUrl && !d.imageUrl.startsWith('data:') ? d.imageUrl : '', placeholder: 'https://… (isteğe bağlı)' }),
     description: h('input', { class: 'input', value: d.description || '', placeholder: 'İsteğe bağlı açıklama' }),
     optionLabel: h('input', { class: 'input', value: d.optionLabel || '', placeholder: 'Örn: Şeker' }),
@@ -638,7 +707,7 @@ function drinkForm(d, all) {
   let photo = d.imageUrl && d.imageUrl.startsWith('data:') ? d.imageUrl : '';
   const preview = h('span', { style: { display: 'inline-flex' } });
   const renderPreview = () => preview.replaceChildren(drinkArt({
-    name: f.name.value || d.name, category: f.category.value || d.category, icon: f.icon.value, imageUrl: photo || f.imageUrl.value.trim()
+    name: f.name.value || d.name, category: f.category.value || d.category, icon: d.icon, imageUrl: photo || f.imageUrl.value.trim()
   }, 72));
   const photoInput = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
   photoInput.addEventListener('change', async () => {
@@ -647,7 +716,7 @@ function drinkForm(d, all) {
     try { photo = await resizeImage(file, 280, 0.85); renderPreview(); } catch (err) { errToast(err); }
     photoInput.value = '';
   });
-  const photoBtn = h('button', { class: 'btn sm ghost', type: 'button', onclick: () => photoInput.click() }, '📷 Fotoğraf yükle');
+  const photoBtn = h('button', { class: 'btn sm ghost', type: 'button', onclick: () => photoInput.click() }, ic('camera'), ' Fotoğraf yükle');
   const clearBtn = h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { photo = ''; f.imageUrl.value = ''; renderPreview(); } }, 'Çizime dön');
   f.name.addEventListener('input', renderPreview);
   f.category.addEventListener('input', renderPreview);
@@ -662,7 +731,7 @@ function drinkForm(d, all) {
       const name = f.name.value.trim();
       if (!name) { toast('İçecek adı gerekli', 'err'); return; }
       const data = {
-        name, category: f.category.value.trim() || 'Diğer', icon: f.icon.value.trim(), imageUrl: photo || f.imageUrl.value.trim(),
+        name, category: f.category.value.trim() || 'Diğer', icon: d.icon || '', imageUrl: photo || f.imageUrl.value.trim(),
         description: f.description.value.trim(), optionLabel: f.optionLabel.value.trim(),
         optionChoices: f.optionChoices.value.split(',').map((s) => s.trim()).filter(Boolean),
         order: Number(f.order.value) || 0, active: f.active.checked, outOfStock: f.outOfStock.checked
@@ -678,8 +747,7 @@ function drinkForm(d, all) {
     h('label', { class: 'field' }, 'İçecek adı', f.name),
     h('label', { class: 'field' }, 'Kategori', f.category, cats),
     h('div', { class: 'row' },
-      h('label', { class: 'field grow' }, 'İkon (emoji)', f.icon),
-      h('label', { class: 'field', style: { width: '110px' } }, 'Sıra', f.order)),
+      h('label', { class: 'field grow' }, 'Sıra', f.order)),
     h('div', { class: 'field' }, h('span', {}, 'Görünüm'),
       h('div', { class: 'row', style: { alignItems: 'center', gap: '12px', flexWrap: 'wrap' } }, preview, photoBtn, photoInput, clearBtn),
       h('span', { class: 'muted small' }, 'Fotoğraf yüklemezseniz içecek adına uygun hazır çizim otomatik gösterilir.')),
@@ -703,7 +771,7 @@ function waLink(phone, text) {
   else if (n.length === 10) n = '90' + n;
   return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
 }
-const waText = (a) => `Merhaba ${a.name}, istediğiniz ${a.drinkName || 'içecek'} tekrar stokta. Çay ocağından sipariş verebilirsiniz ☕`;
+const waText = (a) => `Merhaba ${a.name}, istediğiniz ${a.drinkName || 'içecek'} tekrar stokta. Çay ocağından sipariş verebilirsiniz.`;
 
 function alertsTab(box) {
   let alerts = [];
@@ -724,7 +792,7 @@ function alertsTab(box) {
       const d = drinks.find((x) => x.id === drinkId);
       const out = d ? d.outOfStock === true : false;
       nodes.push(h('div', { class: 'group-title' }, rows[0].drinkName || d?.name || 'İçecek', ` · ${rows.length} kişi`,
-        out ? h('span', { class: 'stock-badge' }, 'Hâlâ stokta yok') : h('span', { class: 'stock-badge', style: { color: '#14532d', background: '#e6f6ec' } }, 'Stokta ✓')));
+        out ? h('span', { class: 'stock-badge' }, 'Hâlâ stokta yok') : h('span', { class: 'stock-badge', style: { color: '#14532d', background: '#e6f6ec' } }, 'Stokta')));
       nodes.push(h('div', { class: 'stack' }, rows.map((a) => alertRow(a))));
     });
     if (done.length) {
@@ -737,7 +805,7 @@ function alertsTab(box) {
     const isDone = a.status === 'notified';
     return h('div', { class: 'alert-row' + (isDone ? ' done' : '') },
       h('div', { class: 'txt' }, h('b', {}, a.name),
-        h('div', {}, h('a', { href: 'tel:+' + (normalizePhone(a.phone).startsWith('0') ? '90' + normalizePhone(a.phone).slice(1) : normalizePhone(a.phone)) }, '📞 ' + prettyPhone(a.phone))),
+        h('div', {}, h('a', { href: 'tel:+' + (normalizePhone(a.phone).startsWith('0') ? '90' + normalizePhone(a.phone).slice(1) : normalizePhone(a.phone)) }, ic('phone'), ' ' + prettyPhone(a.phone))),
         h('span', { class: 'muted small' }, `${isDone ? a.drinkName + ' · ' : ''}${fmtDayShort(dayKey(toDate(a.createdAt) || new Date()))} ${fmtTime(a.createdAt)}`)),
       h('a', {
         class: 'btn sm ghost', href: waLink(a.phone, waText(a)), target: '_blank', rel: 'noopener',
@@ -745,14 +813,14 @@ function alertsTab(box) {
           // WhatsApp açılınca kayıt "haber verildi" olur (tekrar yazılmasın)
           if (!isDone) updateDoc(doc(db, 'stockAlerts', a.id), { status: 'notified', notifiedAt: serverTimestamp() }).catch(errToast);
         }
-      }, isDone ? 'Tekrar yaz' : '💬 WhatsApp ile haber ver'),
+      }, isDone ? 'Tekrar yaz' : [ic('note'), ' WhatsApp ile haber ver']),
       isDone ? null : h('button', { class: 'btn sm ok', type: 'button', onclick: async () => {
         try { await updateDoc(doc(db, 'stockAlerts', a.id), { status: 'notified', notifiedAt: serverTimestamp() }); } catch (e) { errToast(e); }
-      } }, '✓ Haber verildi'),
+      } }, ic('check'), ' Haber verildi'),
       h('button', { class: 'icon-btn', 'aria-label': 'Sil', onclick: async () => {
         if (!confirm(`${a.name} kaydı silinsin mi?`)) return;
         try { await deleteDoc(doc(db, 'stockAlerts', a.id)); } catch (e) { errToast(e); }
-      } }, '🗑'));
+      } }, ic('trash', 20)));
   }
   const u1 = onSnapshot(collection(db, 'stockAlerts'), (snap) => { alerts = snap.docs.map(dataOf); render(); }, errToast);
   const u2 = onSnapshot(collection(db, 'drinks'), (snap) => { drinks = snap.docs.map(dataOf); render(); }, () => {});
@@ -790,9 +858,9 @@ function callsTab(box, P) {
       const st = stateOf(c);
       const wait = c.status === 'done' ? minutesBetween(c.createdAt, c.handledAt) : null;
       const detail = [
-        c.qrName ? '📍 ' + c.qrName : null,
+        c.qrName || null,
         c.message || null,
-        c.reply ? h('div', { class: 'muted small' }, `💬 ${c.reply}`) : null,
+        c.reply ? h('div', { class: 'muted small' }, ic('note'), ` ${c.reply}`) : null,
         c.status === 'done' ? `${c.handledBy || 'Görevli'} ilgilendi${wait != null ? ' · ' + durText(wait) + ' içinde' : ''}` : null,
         st === 'stale' ? `${durText(minutesBetween(c.createdAt, new Date()))} bekliyor, cevapsız` : null
       ].filter(Boolean).join(' · ');
@@ -846,11 +914,11 @@ function usersTab(box) {
   let current = []; // ekrandaki sırayla kişiler
   let newPhoto = '';
   const newPhotoInput = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
-  const newPhotoBtn = h('button', { class: 'btn ghost', type: 'button', onclick: () => newPhotoInput.click() }, '📷 Fotoğraf');
+  const newPhotoBtn = h('button', { class: 'btn ghost', type: 'button', onclick: () => newPhotoInput.click() }, ic('camera'), ' Fotoğraf');
   newPhotoInput.addEventListener('change', async () => {
     const f = newPhotoInput.files && newPhotoInput.files[0];
     if (!f) return;
-    try { newPhoto = await resizeImage(f); newPhotoBtn.textContent = '✅ Fotoğraf seçildi'; } catch (e) { newPhoto = ''; errToast(e); }
+    try { newPhoto = await resizeImage(f); newPhotoBtn.replaceChildren(ic('check'), ' Fotoğraf seçildi'); } catch (e) { newPhoto = ''; errToast(e); }
     newPhotoInput.value = '';
   });
   const add = async () => {
@@ -862,7 +930,7 @@ function usersTab(box) {
       // Elle sıralama yapıldıysa yeni kişi listenin sonuna eklenir
       if (current.some((u) => u.order != null)) data.order = Math.max(...current.map((u) => u.order ?? 0)) + 1;
       await addDoc(collection(db, 'users'), data);
-      nameInput.value = ''; newPhoto = ''; newPhotoBtn.textContent = '📷 Fotoğraf';
+      nameInput.value = ''; newPhoto = ''; newPhotoBtn.replaceChildren(ic('camera'), ' Fotoğraf');
       toast('Kişi eklendi', 'ok');
     } catch (e) { errToast(e); }
   };
@@ -912,20 +980,20 @@ function usersTab(box) {
         h('button', { class: 'move-btn', type: 'button', disabled: i === users.length - 1, title: 'Aşağı taşı', 'aria-label': `${u.name} aşağı taşı`, onclick: () => move(u.id, 1) }, '▼')),
       h('div', { class: 'ico' },
         h('button', { class: 'avatar-btn', type: 'button', title: 'Fotoğraf ekle / değiştir', 'aria-label': 'Fotoğraf ekle veya değiştir', onclick: () => pickPhoto(u) }, avatar(u.name, u.photo, 40))),
-      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', { class: 'muted small' }, accounts.has(u.id) ? ` 🔑 ${accounts.get(u.id).username}` : ' Hesap yok'),
-        stationSelect(stations, u.station, '🫖 Ocak seçilmedi', `${u.name} çay ocağı`, (v) => updateDoc(doc(db, 'users', u.id), { station: v }))),
+      h('div', { class: 'txt' }, h('b', {}, u.name), h('span', { class: 'muted small' }, accounts.has(u.id) ? [' ', ic('key'), ` ${accounts.get(u.id).username}`] : ' Hesap yok'),
+        stationSelect(stations, u.station, 'Ocak seçilmedi', `${u.name} çay ocağı`, (v) => updateDoc(doc(db, 'users', u.id), { station: v }))),
       h('div', { class: 'user-actions' },
       u.photo ? h('button', { class: 'icon-btn', 'aria-label': 'Fotoğrafı kaldır', title: 'Fotoğrafı kaldır', onclick: async () => {
         try { await updateDoc(doc(db, 'users', u.id), { photo: deleteField() }); toast('Fotoğraf kaldırıldı', 'ok'); } catch (e) { errToast(e); }
-      } }, '🖼️✖') : null,
-      h('button', { class: 'btn sm ghost', onclick: () => accountModal(u, accounts.get(u.id)) }, '🔑 Hesap'),
-      h('button', { class: 'icon-btn', 'aria-label': 'Adı düzenle', onclick: () => renameUser(u) }, '✏️'),
+      } }, ic('noImage', 20)) : null,
+      h('button', { class: 'btn sm ghost', onclick: () => accountModal(u, accounts.get(u.id)) }, ic('key'), ' Hesap'),
+      h('button', { class: 'icon-btn', 'aria-label': 'Adı düzenle', onclick: () => renameUser(u) }, ic('edit', 20)),
       h('button', { class: 'icon-btn', 'aria-label': 'Sil', onclick: async () => {
         if (!confirm(`"${u.name}" silinsin mi? Geçmiş siparişleri raporlarda kalır.`)) return;
         try {
           if (accounts.has(u.id)) await deleteDoc(doc(db, 'members', accounts.get(u.id).id));
           await deleteDoc(doc(db, 'users', u.id)); toast('Silindi', 'ok'); } catch (e) { errToast(e); }
-      } }, '🗑')))) : [h('div', { class: 'empty' }, 'Henüz kişi yok. Yukarıdan ekleyin (4-5 kişi).')]));
+      } }, ic('trash', 20))))) : [h('div', { class: 'empty' }, 'Henüz kişi yok. Yukarıdan ekleyin (4-5 kişi).')]));
   };
   const unsubAccounts = onSnapshot(collection(db, 'members'), (snap) => {
     accounts = new Map(snap.docs.map(dataOf).map((m) => [m.userId, m]));
@@ -970,7 +1038,7 @@ function accountModal(u, account) {
     }
   },
     account ? h('p', { class: 'muted', style: { margin: 0 } }, `Mevcut kullanıcı adı: ${account.username}. Aşağıdaki alanlar kullanıcı adını değiştirmek içindir.`) : null,
-    account ? h('button', { class: 'btn', type: 'button', onclick: () => { close(); passwordModal(account.id, u.name); } }, '🔑 Şifreyi değiştir') : null,
+    account ? h('button', { class: 'btn', type: 'button', onclick: () => { close(); passwordModal(account.id, u.name); } }, ic('key'), ' Şifreyi değiştir') : null,
     user, pass, btn,
     account ? h('button', { class: 'btn sm danger', type: 'button', onclick: async () => {
       try { await deleteDoc(doc(db, 'members', account.id)); close(); toast('Giriş yetkisi kaldırıldı', 'ok'); } catch (e) { errToast(e); }
@@ -1016,7 +1084,7 @@ function staffTab(box) {
   const nameInput = h('input', { class: 'input', placeholder: 'Görevli adı', maxlength: '40' });
   const userInput = h('input', { class: 'input', placeholder: 'Kullanıcı adı (örn: mehmet)', maxlength: '30', autocomplete: 'off', autocapitalize: 'none' });
   const passInput = h('input', { class: 'input', type: 'text', placeholder: 'Geçici şifre (en az 6 karakter)', autocomplete: 'off' });
-  const genderSel = h('select', { class: 'input' }, h('option', { value: 'male' }, '👨‍🍳 Erkek'), h('option', { value: 'female' }, '👩‍🍳 Kadın'));
+  const genderSel = h('select', { class: 'input' }, h('option', { value: 'male' }, 'Erkek'), h('option', { value: 'female' }, 'Kadın'));
   const addBtn = h('button', { class: 'btn', type: 'submit' }, '+ Görevli ekle');
   const list = h('div', { class: 'list' });
 
@@ -1077,16 +1145,16 @@ function staffTab(box) {
       }, staffIcon(s.gender)),
       h('div', { class: 'txt' }, h('b', {}, s.name), h('span', { class: 'muted small' }, s.username || s.email || ''),
         h('span', { class: 'small presence-state' + (presenceOpen(pres[s.id]) ? ' on' : '') }, presenceText(pres[s.id])),
-        stationSelect(stations, s.station, '🫖 Ocak seçilmedi', `${s.name} çay ocağı`, (v) => updateDoc(doc(db, 'staff', s.id), { station: v }))),
+        stationSelect(stations, s.station, 'Ocak seçilmedi', `${s.name} çay ocağı`, (v) => updateDoc(doc(db, 'staff', s.id), { station: v }))),
       h('label', { class: 'switch', title: 'Aktif / Pasif' },
         h('input', { type: 'checkbox', checked: s.active !== false, onchange: async (e) => {
           try { await updateDoc(doc(db, 'staff', s.id), { active: e.target.checked }); } catch (err) { errToast(err); e.target.checked = !e.target.checked; }
         } }), h('span', { class: 'slider' })),
-      h('button', { class: 'icon-btn', 'aria-label': 'Şifre değiştir', title: 'Şifre değiştir', onclick: () => passwordModal(s.id, s.name) }, '🔑'),
+      h('button', { class: 'icon-btn', 'aria-label': 'Şifre değiştir', title: 'Şifre değiştir', onclick: () => passwordModal(s.id, s.name) }, ic('key', 20)),
       h('button', { class: 'icon-btn', 'aria-label': 'Sil', onclick: async () => {
         if (!confirm(`"${s.name}" görevli listesinden silinsin mi? Hesabın hiçbir yetkisi kalmaz.\n\nNot: Kullanıcı adı rezerve kalır. Aynı adı sonradan yeniden eklemek için hesabın şifresini girmeniz gerekir.`)) return;
         try { await deleteDoc(doc(db, 'staff', s.id)); toast('Silindi', 'ok'); } catch (err) { errToast(err); }
-      } }, '🗑'))) : [h('div', { class: 'empty' }, 'Henüz görevli yok. Yukarıdan ekleyin.')]));
+      } }, ic('trash', 20)))) : [h('div', { class: 'empty' }, 'Henüz görevli yok. Yukarıdan ekleyin.')]));
   }
   const unsubStations = watchStations((list) => { stations = list; renderStaff(); });
   return () => { unsubPres(); unsubStaff(); unsubStations(); clearInterval(presTick); };
@@ -1104,7 +1172,7 @@ function reportsTab(box, P) {
   const fromEl = h('input', { class: 'input', type: 'date', value: from });
   const toEl = h('input', { class: 'input', type: 'date', value: to });
   const out = h('div');
-  const exportBtn = h('button', { class: 'btn sm', disabled: true, onclick: () => exportExcel(orders, stats, from, to) }, '⬇ Excel\'e aktar');
+  const exportBtn = h('button', { class: 'btn sm', disabled: true, onclick: () => exportExcel(orders, stats, from, to) }, ic('download'), ' Excel\'e aktar');
   const preset = (label, f, t) => h('button', { class: 'btn sm ghost', onclick: () => { fromEl.value = f(); toEl.value = t(); load(); } }, label);
 
   box.append(
@@ -1147,15 +1215,15 @@ function reportsTab(box, P) {
         kpi(s.cancelled, 'İptal edilen'),
         kpi(s.avgPrepMin == null ? '—' : durText(s.avgPrepMin), 'Ort. hazırlık süresi')),
       h('div', { class: 'reports' },
-        h('div', { class: 'card' }, h('h3', {}, '🏆 En çok tercih edilen içecekler'), ...bars(s.byDrink.slice(0, 5), 'qty', 'name', ' adet')),
-        h('div', { class: 'card' }, h('h3', {}, '☕ İçecek türüne göre'), ...bars(s.byDrink, 'qty', 'name', ' adet')),
-        h('div', { class: 'card' }, h('h3', {}, '👤 Kişi bazında sipariş'), ...bars(s.byPerson, 'orders', 'name', ' sipariş')),
-        h('div', { class: 'card' }, h('h3', {}, '📅 Haftalık dağılım'), ...bars(s.weekday, 'orders', 'name', ' sipariş')),
-        h('div', { class: 'card' }, h('h3', {}, '🗓 Günlük toplam sipariş'),
+        h('div', { class: 'card' }, h('h3', {}, ic('star'), ' En çok tercih edilen içecekler'), ...bars(s.byDrink.slice(0, 5), 'qty', 'name', ' adet')),
+        h('div', { class: 'card' }, h('h3', {}, ic('cup'), ' İçecek türüne göre'), ...bars(s.byDrink, 'qty', 'name', ' adet')),
+        h('div', { class: 'card' }, h('h3', {}, ic('user'), ' Kişi bazında sipariş'), ...bars(s.byPerson, 'orders', 'name', ' sipariş')),
+        h('div', { class: 'card' }, h('h3', {}, ic('calendar'), ' Haftalık dağılım'), ...bars(s.weekday, 'orders', 'name', ' sipariş')),
+        h('div', { class: 'card' }, h('h3', {}, ic('calendar'), ' Günlük toplam sipariş'),
           s.byDay.length ? h('table', { class: 't' },
             h('tr', {}, h('th', {}, 'Gün'), h('th', {}, 'Sipariş'), h('th', {}, 'İçecek')),
             ...s.byDay.map((d) => h('tr', {}, h('td', {}, fmtDayShort(d.day)), h('td', {}, d.orders), h('td', {}, d.drinks)))) : h('div', { class: 'muted' }, 'Veri yok')),
-        h('div', { class: 'card' }, h('h3', {}, '🧾 Sipariş geçmişi'),
+        h('div', { class: 'card' }, h('h3', {}, ic('list'), ' Sipariş geçmişi'),
           orders.length ? h('table', { class: 't' },
             h('tr', {}, h('th', {}, 'Gün / Saat'), h('th', {}, 'Kişi'), h('th', {}, 'Durum')),
             ...[...orders].sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)).slice(0, 100).map((o) =>
@@ -1224,11 +1292,11 @@ function settingsTab(box, P) {
     rowSwitch(openSwitch, 'Sipariş alımı açık', 'Kapalıyken kimse sipariş veremez (ör. mesai dışı).'),
     rowSwitch(soundSwitch, 'Yeni sipariş sesli uyarısı', 'Bu cihazda geçerlidir. Sayfayı yeniledikten sonra sesin çalması için ekrana bir kez dokunun.'),
     h('div', { class: 'card stack' },
-      h('b', {}, '💬 Çay ocağı WhatsApp numarası'),
+      h('b', {}, ic('note'), ' Çay ocağı WhatsApp numarası'),
       h('p', { class: 'muted small', style: { margin: 0 } }, 'Ülke koduyla, boşluksuz yazın (ör. 905321234567). Sipariş sonrası müşteriye "WhatsApp ile haber ver" düğmesi çıkar; mesajı müşteri gönderir. Boş bırakırsanız düğme görünmez.'),
       waInput, h('button', { class: 'btn alt', onclick: waSave }, 'Kaydet')),
     h('div', { class: 'card stack' },
-      h('b', {}, '🌙 Gün sonu'),
+      h('b', {}, ic('moon'), ' Gün sonu'),
       h('p', { class: 'muted small', style: { margin: 0 } }, 'Siparişler gün bazında otomatik arşivlenir ve Siparişler / Raporlar sekmesinden tarihe göre incelenir. İsterseniz bugünden kalan açık (yeni, hazırlanıyor, hazır) siparişleri tek seferde "Teslim edildi" yapabilirsiniz.'),
       h('button', { class: 'btn alt', onclick: async () => {
         const open = P.getToday().filter((o) => OPEN_STATUSES.includes(o.status));
@@ -1242,7 +1310,7 @@ function settingsTab(box, P) {
         } catch (e) { errToast(e); }
       } }, 'Açık siparişleri kapat')),
     h('div', { class: 'card stack' },
-      h('b', {}, '👤 Oturum'),
+      h('b', {}, ic('user'), ' Oturum'),
       h('div', { class: 'muted small' }, session.user && session.user.email ? session.user.email : ''),
       h('button', { class: 'btn danger', onclick: async () => { try { await releasePush(); await signOut(auth); } catch (e) { errToast(e); } } }, 'Çıkış yap'))));
 

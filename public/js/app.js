@@ -4,13 +4,14 @@ import { configured, whenReady, onSession, session, auth, signOut } from './fire
 import { loginView } from './login.js';
 import { lockView, needsUnlock } from './lock.js';
 import { APP_VERSION, APP_DATE, APP_CREDIT } from './version.js';
+import { ic } from './icons.js';
 
 const app = document.getElementById('app');
 const back = h('a', { class: 'back hidden', href: '#/', 'aria-label': 'Geri' }, '‹');
 const title = h('div', { class: 'title' });
 const topbar = h('header', { class: 'topbar' }, back, title);
 const main = h('main', {});
-const offlineBar = h('div', { class: 'offline hidden', role: 'status' }, '⚠ Bağlantı yok, siparişler gecikebilir');
+const offlineBar = h('div', { class: 'offline hidden', role: 'status' }, ic('warn'), ' Bağlantı yok, siparişler gecikebilir');
 const footer = h('footer', { class: 'app-footer' },
   h('div', {}, `Sürüm ${APP_VERSION} · ${APP_DATE}`),
   h('div', { class: 'credit' }, APP_CREDIT));
@@ -27,7 +28,7 @@ paintOffline();
 
 const ctx = {
   setTitle(t, backHref) {
-    title.textContent = t || '☕ Çay-Kahve Sipariş';
+    title.textContent = t || 'Çay-Kahve Sipariş';
     title.className = 'title' + (t ? '' : ' brand');
     if (backHref) { back.href = backHref; back.classList.remove('hidden'); } else { back.classList.add('hidden'); }
   },
@@ -63,6 +64,7 @@ function errorScreen(e) {
 // ---------- Rotalar (görünümler gerektiğinde yüklenir) ----------
 const routes = [
   [/^#?\/?$/, () => import('./customer.js').then((m) => m.homeView)],
+  [/^#\/lunch$/, () => import('./lunch.js').then((m) => m.lunchView)],
   [/^#\/voice$/, () => import('./voice.js').then((m) => m.voiceView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],
   [/^#\/cart$/, () => import('./customer.js').then((m) => m.cartView)],

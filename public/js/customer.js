@@ -1,6 +1,6 @@
 import { releasePush } from './push.js';
 // Müşteri tarafı ekranları: ana ekran, kimlik, menü, sepet, onay, siparişlerim.
-import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell, intercom } from './util.js';
+import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
   db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where
@@ -10,6 +10,7 @@ import * as store from './store.js';
 import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
+import { ic } from './icons.js';
 
 // Müşteriye gösterilen sade durum etiketleri (görevli ekranı kendi etiketlerini kullanır)
 const CUSTOMER_LABEL = { new: 'Alındı', preparing: 'Hazırlanıyor', ready: 'Servis ediliyor', delivered: 'Teslim edildi', cancelled: 'İptal edildi' };
@@ -27,7 +28,7 @@ function importantDaysCard() {
   if (!items.length && !soon.length) return null;
   const off = items.filter((i) => !i.arife);
   return h('div', { class: 'card special' + (off.length ? ' holiday' : '') },
-    items.length ? h('div', { class: 'special-head' }, off.length ? '🎉 Bugün resmî tatil' : '🗓️ Bugün') : null,
+    items.length ? h('div', { class: 'special-head' }, ic('calendar'), off.length ? ' Bugün resmî tatil' : ' Bugün') : null,
     ...items.map((i) => h('div', { class: 'special-main' }, i.name)),
     soon.length ? h('div', { class: 'special-soon' },
       h('div', { class: 'special-head small' }, 'Yaklaşan'),
@@ -49,7 +50,7 @@ export function homeView(main, _args, ctx) {
     }
   };
   const who = h('div', { class: 'card row between', style: { marginBottom: '12px' } },
-    h('b', {}, '👋 ' + id.name),
+    h('b', {}, id.name),
     h('div', { class: 'row' },
       h('button', { class: 'btn sm ghost', type: 'button', onclick: changePassword }, 'Şifre değiştir'),
       h('button', { class: 'btn sm ghost', type: 'button', onclick: async () => {
@@ -65,7 +66,7 @@ export function homeView(main, _args, ctx) {
         if (on) { disableLock(session.user.uid); toast('Parmak izi kilidi kapatıldı', 'ok'); } else { await enableLock(session.user.uid, id.name); toast('Parmak izi kilidi açıldı', 'ok'); }
       } catch (e) { console.warn(e); toast('Kilit açılamadı. Telefonunuzda ekran kilidi tanımlı olmalı.', 'err', 5000); }
       paintLock();
-    } }, on ? '🔒 Parmak izi kilidi: Açık (kapat)' : '🔓 Parmak iziyle kilitle'));
+    } }, ic('finger'), on ? ' Parmak izi kilidi: Açık (kapat)' : ' Parmak iziyle kilitle'));
   };
   lockSupported().then((ok) => { if (ok) paintLock(); });
 
@@ -74,7 +75,7 @@ export function homeView(main, _args, ctx) {
   // Sepette unutulan ürün varsa ana ekranda hatırlat
   const pendingCart = cart.count() > 0
     ? h('a', { class: 'btn big cartbtn', href: '#/cart', style: { marginBottom: '12px' } },
-        h('span', {}, `🛒 Sepetinizde ${cart.count()} ürün var · Sipariş henüz verilmedi`),
+        h('span', {}, ic('cart'), ` Sepetinizde ${cart.count()} ürün var · Sipariş henüz verilmedi`),
         h('small', {}, cart.all().map((l) => `${l.qty} ${l.name}`).join(', ') + ' · Siparişi tamamla →'))
     : null;
 
@@ -84,21 +85,23 @@ export function homeView(main, _args, ctx) {
     banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who, lockBox,
     h('div', { class: 'stack' },
       session.isAdmin ? h('a', { class: 'tile', href: '#/admin' },
-        h('span', { class: 'ico' }, '⚙️'), h('span', {}, 'Yönetici paneli', h('small', {}, 'Siparişler, menü, kişiler ve ayarlar'))) : null,
+        h('span', { class: 'ico' }, ic('gear', 34)), h('span', {}, 'Yönetici paneli', h('small', {}, 'Siparişler, menü, kişiler ve ayarlar'))) : null,
       h('a', { class: 'tile primary', href: '#/order' },
-        h('span', { class: 'ico' }, '☕'), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
+        h('span', { class: 'ico' }, ic('cup', 34)), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
       h('a', { class: 'tile', href: '#/voice' },
-        h('span', { class: 'ico' }, intercom(44)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Söyleyerek sipariş ver'))),
+        h('span', { class: 'ico' }, ic('mic', 34)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Söyleyerek sipariş ver'))),
       h('a', { class: 'tile', href: '#/call', onclick: (e) => { e.preventDefault(); callModal(id); } },
-        h('span', { class: 'ico' }, redBell(44)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
+        h('span', { class: 'ico call' }, ic('bell', 34)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
+      h('a', { class: 'tile', href: '#/lunch' },
+        h('span', { class: 'ico' }, ic('lunch', 34)), h('span', {}, 'Öğle yemeği', h('small', {}, 'Günün ve haftanın yemek listesi'))),
       h('a', { class: 'tile', href: '#/my' },
-        h('span', { class: 'ico' }, '🧾'), h('span', {}, 'Siparişlerim', h('small', {}, 'Siparişinin durumunu takip et')))
+        h('span', { class: 'ico' }, ic('list', 34)), h('span', {}, 'Siparişlerim', h('small', {}, 'Siparişinin durumunu takip et')))
     )
   );
 
   return onSnapshot(doc(db, 'settings', 'app'), (s) => {
     const d = s.data() || {};
-    banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, '⛔ Şu anda sipariş alınmıyor.') : '');
+    banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.') : '');
   }, () => {});
 }
 
@@ -129,12 +132,12 @@ function callModal(id) {
     const age = ageMs();
     let wait = 0;
     if (st === 'open') {
-      info.replaceChildren(h('div', { class: 'alert warn' }, '⏳ Çağrınız iletildi. Personel ilgilenecek.'),
-        call.reply ? h('div', { class: 'alert ok' }, `💬 ${call.reply}`) : '');
+      info.replaceChildren(h('div', { class: 'alert warn' }, ic('clock'), ' Çağrınız iletildi. Personel ilgilenecek.'),
+        call.reply ? h('div', { class: 'alert ok' }, ic('note'), ` ${call.reply}`) : '');
       wait = Math.max(0, CALL_RESEND_OPEN - age);
     } else if (st === 'done') {
-      info.replaceChildren(h('div', { class: 'alert ok' }, '✅ Personel ilgilendi.'),
-        call.reply ? h('div', { class: 'alert ok' }, `💬 ${call.reply}`) : '');
+      info.replaceChildren(h('div', { class: 'alert ok' }, ic('okCircle'), ' Personel ilgilendi.'),
+        call.reply ? h('div', { class: 'alert ok' }, ic('note'), ` ${call.reply}`) : '');
       wait = Math.max(0, CALL_COOLDOWN - age);
     } else {
       info.replaceChildren();
@@ -146,7 +149,7 @@ function callModal(id) {
     if (wait > 0) {
       sendBtn.replaceChildren(st === 'open' ? `Tekrar çağır (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})` : `Biraz bekleyin (${s} sn)`);
     } else {
-      sendBtn.replaceChildren(redBell(26, true), st === 'open' ? ' Tekrar çağır' : ' Çağır');
+      sendBtn.replaceChildren(ic('bell', 26), st === 'open' ? ' Tekrar çağır' : ' Çağır');
     }
   }
 
@@ -174,7 +177,7 @@ function callModal(id) {
   tick = setInterval(paint, 1000);
   paint();
 
-  modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, redBell(30), 'Personel çağır'), h('div', { class: 'stack' },
+  modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, ic('bell', 30), 'Personel çağır'), h('div', { class: 'stack' },
     h('p', { class: 'muted', style: { margin: 0 } }, `${id.name}${id.qrName ? ' · ' + id.qrName : ''} olarak çağrılacak. Personelin ekranında zil çalar.`),
     info, chips, input, sendBtn, cancelBtn
   ), { onClose: () => { clearInterval(tick); unsub(); } });
@@ -250,7 +253,7 @@ export function orderView(main, _args, ctx) {
     const n = cart.count();
     bar.replaceChildren(n > 0
       ? h('button', { class: 'btn big cartbtn ok', type: 'button', onclick: openConfirm },
-          h('span', {}, `✔ Siparişi gönder · ${n} adet`),
+          h('span', {}, ic('check'), ` Siparişi gönder · ${n} adet`),
           h('small', {}, cart.all().map((l) => `${l.qty} ${l.name}`).join(', ')))
       : '');
     bar.style.display = n > 0 ? '' : 'none';
@@ -264,7 +267,7 @@ export function orderView(main, _args, ctx) {
   }
 
   function renderBanner() {
-    banner.replaceChildren(isOpen() ? '' : h('div', { class: 'alert warn' }, '⛔ Şu anda sipariş alınmıyor.'));
+    banner.replaceChildren(isOpen() ? '' : h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.'));
   }
 
   function renderGrid() {
@@ -286,7 +289,7 @@ export function orderView(main, _args, ctx) {
         h('span', { class: 'stock-out' }, 'Stokta yok'),
         h('button', {
           class: 'btn sm' + (waiting ? ' ghost' : ' danger'), style: { width: '100%' }, onclick: () => openNotify(d)
-        }, waiting ? '✓ Haber verilecek' : '🔔 Gelince haber ver'));
+        }, ic(waiting ? 'check' : 'alert'), waiting ? ' Haber verilecek' : ' Gelince haber ver'));
     } else if (!avail) {
       action = h('button', { class: 'btn sm ghost', disabled: true, style: { width: '100%' } }, d.active === false ? 'Şu an yok' : 'Kapalı');
     } else if (hasOpt) {
@@ -344,7 +347,7 @@ export function orderView(main, _args, ctx) {
       h('div', { class: 'muted' }, h('b', {}, d.name), ' şu an stokta yok. Telefon numaranızı bırakın, gelince size haber verilsin.'),
       h('label', { class: 'field' }, 'Telefon numaranız', phone),
       err, send);
-    const close = modal('🔔 Gelince haber ver', form);
+    const close = modal(h('span', {}, ic('alert'), ' Gelince haber ver'), form);
     setTimeout(() => phone.focus(), 50);
   }
 
@@ -364,10 +367,10 @@ export function orderView(main, _args, ctx) {
         h('div', { class: 'ico' }, drinkArt({ name: l.name, icon: l.icon, category: l.category }, 40)),
         h('div', { class: 'txt' }, h('b', {}, l.name), l.option ? h('span', {}, `${l.optionLabel ? l.optionLabel + ': ' : ''}${l.option}`) : null),
         h('div', { class: 'stepper' },
-          h('button', { type: 'button', 'aria-label': l.qty === 1 ? 'Kaldır' : 'Azalt', onclick: () => { cart.setQty(l.key, l.qty - 1); renderLines(); refresh(); } }, l.qty === 1 ? '🗑' : '−'),
+          h('button', { type: 'button', 'aria-label': l.qty === 1 ? 'Kaldır' : 'Azalt', onclick: () => { cart.setQty(l.key, l.qty - 1); renderLines(); refresh(); } }, l.qty === 1 ? ic('trash') : '−'),
           h('span', {}, l.qty),
           h('button', { type: 'button', 'aria-label': 'Arttır', onclick: () => { cart.setQty(l.key, l.qty + 1); renderLines(); refresh(); } }, '+')))));
-      if (!send.disabled) send.textContent = `✔ Siparişi onayla · ${cart.count()} adet`;
+      if (!send.disabled) send.replaceChildren(ic('check'), ` Siparişi onayla · ${cart.count()} adet`);
     }
 
     send.onclick = async () => {
@@ -411,7 +414,7 @@ export function orderView(main, _args, ctx) {
           h('button', { onclick: () => { q = Math.max(1, q - 1); upd(); } }, '−'), qtyEl,
           h('button', { onclick: () => { q = Math.min(store.MAX_QTY, q + 1); upd(); } }, '+'))),
       addBtn);
-    const close = modal(`${d.icon || '☕'} ${d.name}`, body);
+    const close = modal(d.name, body);
     upd();
   }
 
@@ -471,7 +474,7 @@ export function cartView(main, _args, ctx) {
   const linesBox = h('div', { class: 'card' });
   const note = h('textarea', { class: 'input', maxlength: '300', placeholder: 'Örn: Sıcak olsun, odaya getirin… (isteğe bağlı)' });
   const alertBox = h('div');
-  const confirmBtn = h('button', { class: 'btn big ok' }, '✔ Siparişi onayla');
+  const confirmBtn = h('button', { class: 'btn big ok' }, ic('check'), ' Siparişi onayla');
 
   function renderLines() {
     if (cart.count() === 0) { location.replace('#/order'); return; }
@@ -479,7 +482,7 @@ export function cartView(main, _args, ctx) {
       h('div', { class: 'ico' }, drinkArt({ name: l.name, icon: l.icon, category: l.category }, 44)),
       h('div', { class: 'txt' }, h('b', {}, l.name), l.option ? h('span', {}, `${l.optionLabel ? l.optionLabel + ': ' : ''}${l.option}`) : null),
       h('div', { class: 'stepper' },
-        h('button', { 'aria-label': 'Azalt', onclick: () => { cart.setQty(l.key, l.qty - 1); renderLines(); } }, l.qty === 1 ? '🗑' : '−'),
+        h('button', { 'aria-label': 'Azalt', onclick: () => { cart.setQty(l.key, l.qty - 1); renderLines(); } }, l.qty === 1 ? ic('trash') : '−'),
         h('span', {}, l.qty),
         h('button', { 'aria-label': 'Arttır', onclick: () => { cart.setQty(l.key, l.qty + 1); renderLines(); } }, '+')))));
   }
@@ -492,7 +495,7 @@ export function cartView(main, _args, ctx) {
     } catch (e) {
       console.error(e);
       confirmBtn.disabled = false;
-      confirmBtn.textContent = '✔ Siparişi onayla';
+      confirmBtn.replaceChildren(ic('check'), ' Siparişi onayla');
       alertBox.replaceChildren(h('div', { class: 'alert err' }, sendErrText(e)));
     }
   };
@@ -535,8 +538,8 @@ export function doneView(main, [orderId], ctx) {
   }, () => {});
   main.append(box,
     h('div', { class: 'stack' },
-      h('a', { class: 'btn big', href: '#/my' }, '🧾 Siparişimi takip et'),
-      h('a', { class: 'btn big alt', href: '#/order' }, '☕ Yeni sipariş ver'),
+      h('a', { class: 'btn big', href: '#/my' }, ic('list'), ' Siparişimi takip et'),
+      h('a', { class: 'btn big alt', href: '#/order' }, ic('cup'), ' Yeni sipariş ver'),
       h('a', { class: 'btn big ghost', href: '#/' }, 'Ana ekran'),
       wa));
   const unsubOrder = onSnapshot(doc(db, 'orders', orderId), (s) => {
@@ -544,7 +547,7 @@ export function doneView(main, [orderId], ctx) {
     const o = dataOf(s);
     lastO = o; paintWa();
     box.replaceChildren(
-      h('div', { class: 'check' }, '✅'),
+      h('div', { class: 'check' }, ic('okCircle', 80)),
       h('h2', {}, 'Siparişiniz alındı!'),
       // Ad öne çıkar; sipariş numarası küçük, ikincil bilgi
       h('div', { class: 'guest-name' }, o.name),
@@ -562,7 +565,7 @@ export function doneView(main, [orderId], ctx) {
 export function myOrdersView(main, _args, ctx) {
   ctx.setTitle('Siparişlerim', '#/');
   const list = h('div', { class: 'stack' }, h('div', { class: 'spinner' }, 'Yükleniyor…'));
-  main.append(list, h('a', { class: 'btn big', style: { marginTop: '16px' }, href: '#/order' }, '☕ Yeni sipariş ver'));
+  main.append(list, h('a', { class: 'btn big', style: { marginTop: '16px' }, href: '#/order' }, ic('cup'), ' Yeni sipariş ver'));
   const uid = session.user && session.user.uid;
   if (!uid) { list.replaceChildren(h('div', { class: 'empty' }, 'Oturum açılamadı.')); return; }
 
@@ -576,7 +579,7 @@ export function myOrdersView(main, _args, ctx) {
       h('span', { class: 'order-time' }, `${o.dayKey.split('-').reverse().join('.')} ${fmtTime(o.createdAt)}`)),
     h('ul', { class: 'items' }, o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name,
       i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
-    o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
+    o.note ? h('div', { class: 'note' }, ic('note'), ' ' + o.note) : null,
     o.status === 'new'
       ? h('div', { class: 'actions' }, h('button', {
           class: 'btn sm danger',
@@ -627,7 +630,7 @@ export function startReadyWatcher() {
     if (prev) {
       for (const d of snap.docs) {
         if (cur[d.id] === 'ready' && prev[d.id] && prev[d.id] !== 'ready') {
-          toast(`🍵 #${d.data().number} numaralı siparişiniz servis ediliyor!`, 'ok', 9000);
+          toast(h('span', {}, ic('glass'), ` #${d.data().number} numaralı siparişiniz servis ediliyor!`), 'ok', 9000);
           beep();
         }
       }
@@ -641,13 +644,13 @@ export function startReadyWatcher() {
   const stopCall = onSnapshot(doc(db, 'calls', uid), (s) => {
     const st = s.exists() ? s.data().status : null;
     if (prevCall === 'open' && st === 'done') {
-      toast(h('span', {}, redBell(22, true), ' Personel ilgileniyor'), 'ok', 7000);
+      toast(h('span', {}, ic('bell', 22), ' Personel ilgileniyor'), 'ok', 7000);
       beep();
     }
     const reply = (s.exists() && s.data().reply) || '';
     // İlk okumada yalnızca hâlâ açık çağrının yanıtı gösterilir
     if (reply && reply !== prevReply && (prevReply !== null || st === 'open')) {
-      toast(h('span', {}, redBell(22, true), ` Personel: ${reply}`), 'ok', 10000);
+      toast(h('span', {}, ic('bell', 22), ` Personel: ${reply}`), 'ok', 10000);
       beep();
     }
     prevReply = reply;

@@ -1,6 +1,7 @@
 // İçecek illüstrasyonları: emoji yerine her cihazda aynı görünen, uygulamayla uyumlu SVG çizimler.
 // İçecek adından otomatik seçilir; yönetici fotoğraf (imageUrl) yüklerse fotoğraf öncelikli olur.
 import { h } from './util.js';
+import { ic } from './icons.js';
 
 let seq = 0;
 const OUT = '#8da6a2';      // cam / seramik kontur
@@ -211,8 +212,7 @@ export function drinkArt(d, px = 80) {
     const s = Math.round(px * 0.86);
     el.innerHTML = `<svg viewBox="4 1 56 56" width="${s}" height="${s}" aria-hidden="true">${svg}</svg>`;
   } else {
-    el.style.fontSize = Math.round(px * 0.55) + 'px';
-    el.textContent = d.icon || '☕';
+    el.append(ic('cup', Math.round(px * 0.6)));
   }
   return el;
 }

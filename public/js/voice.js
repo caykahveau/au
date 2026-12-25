@@ -1,9 +1,10 @@
-// Bas konuş ile sipariş: düğme basılıyken dinler, bırakınca siparişi listeler; tamamı anlaşıldıysa sipariş hemen gönderilir, değilse onaya kalır.
-import { h, toast, intercom } from './util.js';
+// Sesle sipariş: düğmeye dokununca dinler, anladığını listeler; kullanıcı "Gönder"e basınca sipariş gider.
+import { h, toast } from './util.js';
 import { db, collection, onSnapshot, doc } from './firebase.js';
 import { dataOf, sortDrinks, placeOrder } from './data.js';
 import { getIdentity } from './store.js';
 import { parseOrder } from './voice-parse.js';
+import { ic } from './icons.js';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -27,7 +28,7 @@ export function voiceView(main, _args, ctx) {
   const label = h('span', {}, 'Dokunun ve söyleyin');
   const said = h('p', { class: 'lead', style: { textAlign: 'center', minHeight: '1.5em' } });
   const info = h('div');
-  const talk = h('button', { class: 'btn big', type: 'button', style: { minHeight: '160px', fontSize: '1.3rem', flexDirection: 'column' } }, intercom(72), label);
+  const talk = h('button', { class: 'btn big', type: 'button', style: { minHeight: '160px', fontSize: '1.3rem', flexDirection: 'column' } }, ic('mic', 72), label);
   const typed = h('input', { class: 'input', placeholder: 'Ya da yazın: iki çay bir sade kahve', maxlength: '120' });
   typed.addEventListener('keydown', (e) => { if (e.key === 'Enter' && typed.value.trim()) understand(typed.value.trim()); });
   const warn = (t) => info.replaceChildren(t ? h('div', { class: 'alert warn' }, t) : '');
@@ -68,7 +69,7 @@ export function voiceView(main, _args, ctx) {
     rec = r;
     warn('');
     said.textContent = '';
-    label.textContent = '🔴 Dinliyorum…';
+    label.textContent = 'Dinliyorum…';
     talk.classList.add('danger');
   }
   talk.onclick = () => { if (rec) rec.stop(); else listen(); };
@@ -76,9 +77,10 @@ export function voiceView(main, _args, ctx) {
   async function understand(text) {
     await menuReady;
     if (!alive) return;
-    const res = parseOrder(text, available());
+    const res = parseOrder(text, drinks);
+    if (res.ambiguous) return showListen(`“${res.ambiguous} şekerli” iki anlama gelebilir. “${res.ambiguous} çay bir şekerli” ya da “bir çay ${res.ambiguous} şekerli” deyin.`);
     if (res.negative) return showListen('Yalnızca istediklerinizi söyleyin. Örnek: “iki çay bir sade kahve”.');
-    if (!res.lines.length) return showListen(`“${text}” anlaşılamadı ya da menüde/stokta yok. Tekrar söyleyin.`);
+    if (!res.lines.length) return showListen(res.unknown.some((u) => u.includes('stokta yok')) ? `${res.unknown.join(', ')}.` : `“${text}” anlaşılamadı ya da menüde yok. Tekrar söyleyin.`);
     lines = res.lines.map((l) => ({ ...l, option: l.option || firstOption(l.drink) }));
     typed.value = '';
     showReview(text, res.unknown);
@@ -103,11 +105,11 @@ export function voiceView(main, _args, ctx) {
           (l.drink.optionChoices || []).length ? h('select', { class: 'input', onchange: (e) => { l.option = e.target.value; } },
             l.drink.optionChoices.map((c) => h('option', { value: c, selected: c === l.option }, c))) : null),
         h('div', { class: 'stepper' },
-          h('button', { type: 'button', 'aria-label': l.qty === 1 ? 'Kaldır' : 'Azalt', onclick: () => { l.qty -= 1; if (l.qty < 1) lines.splice(i, 1); paint(); } }, l.qty === 1 ? '🗑' : '−'),
+          h('button', { type: 'button', 'aria-label': l.qty === 1 ? 'Kaldır' : 'Azalt', onclick: () => { l.qty -= 1; if (l.qty < 1) lines.splice(i, 1); paint(); } }, l.qty === 1 ? ic('trash') : '−'),
           h('span', {}, l.qty),
           h('button', { type: 'button', 'aria-label': 'Arttır', onclick: () => { l.qty = Math.min(20, l.qty + 1); paint(); } }, '+')))));
       send.disabled = sending || !open || !lines.length;
-      send.textContent = !open ? '⛔ Sipariş alınmıyor' : `✔ Gönder · ${lines.reduce((a, l) => a + l.qty, 0)} adet`;
+      send.replaceChildren(ic(open ? 'check' : 'block'), !open ? ' Sipariş alınmıyor' : ` Gönder · ${lines.reduce((a, l) => a + l.qty, 0)} adet`);
     }
     send.onclick = async () => {
       if (sending) return;
@@ -129,7 +131,7 @@ export function voiceView(main, _args, ctx) {
       unknown.length ? h('div', { class: 'alert warn' }, `Şunlar anlaşılmadı veya stokta yok: ${unknown.join(', ')}.`) : '',
       h('h3', { style: { margin: 0 } }, 'Siparişinizi kontrol edin'),
       list, add, send,
-      h('button', { class: 'btn big ghost', type: 'button', onclick: () => { showListen(''); listen(); } }, '🔁 Yeniden söyle'));
+      h('button', { class: 'btn big ghost', type: 'button', onclick: () => { showListen(''); listen(); } }, ic('refresh'), ' Yeniden söyle'));
     paint();
     repaint = paint;
   }

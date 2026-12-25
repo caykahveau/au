@@ -39,23 +39,23 @@ const SUGAR = { optionLabel: 'Şeker', optionChoices: ['Şekersiz', '1 şeker', 
 
 // Başlangıç menüsü (yönetici "Başlangıç menüsünü yükle" ile ekler)
 export const DEFAULT_DRINKS = [
-  { category: 'Çay', name: 'Açık çay', icon: '🍵', ...SUGAR },
-  { category: 'Çay', name: 'Normal çay', icon: '🍵', ...SUGAR },
-  { category: 'Çay', name: 'Demli çay', icon: '🍵', ...SUGAR },
-  { category: 'Çay', name: 'Bardak çay', icon: '🍵', ...SUGAR },
-  { category: 'Çay', name: 'Büyük bardak çay', icon: '🍵', ...SUGAR },
-  { category: 'Kahve', name: 'Türk kahvesi', icon: '☕' },
-  { category: 'Kahve', name: 'Sade Türk kahvesi', icon: '☕' },
-  { category: 'Kahve', name: 'Az şekerli Türk kahvesi', icon: '☕' },
-  { category: 'Kahve', name: 'Orta şekerli Türk kahvesi', icon: '☕' },
-  { category: 'Kahve', name: 'Şekerli Türk kahvesi', icon: '☕' },
-  { category: 'Kahve', name: 'Nescafe', icon: '☕', ...SUGAR },
-  { category: 'Kahve', name: 'Sütlü Nescafe', icon: '🥛', ...SUGAR },
-  { category: 'Kahve', name: 'Filtre kahve', icon: '☕', optionLabel: 'Tercih', optionChoices: ['Sade', 'Sütlü'] },
-  { category: 'Diğer', name: 'Bitki çayı', icon: '🌿', optionLabel: 'Çeşit', optionChoices: ['Ihlamur', 'Adaçayı', 'Papatya', 'Kuşburnu'] },
-  { category: 'Diğer', name: 'Yeşil çay', icon: '🍃' },
-  { category: 'Diğer', name: 'Sıcak su', icon: '♨️' },
-  { category: 'Diğer', name: 'Su', icon: '💧' }
+  { category: 'Çay', name: 'Açık çay', icon: '', ...SUGAR },
+  { category: 'Çay', name: 'Normal çay', icon: '', ...SUGAR },
+  { category: 'Çay', name: 'Demli çay', icon: '', ...SUGAR },
+  { category: 'Çay', name: 'Bardak çay', icon: '', ...SUGAR },
+  { category: 'Çay', name: 'Büyük bardak çay', icon: '', ...SUGAR },
+  { category: 'Kahve', name: 'Türk kahvesi', icon: '' },
+  { category: 'Kahve', name: 'Sade Türk kahvesi', icon: '' },
+  { category: 'Kahve', name: 'Az şekerli Türk kahvesi', icon: '' },
+  { category: 'Kahve', name: 'Orta şekerli Türk kahvesi', icon: '' },
+  { category: 'Kahve', name: 'Şekerli Türk kahvesi', icon: '' },
+  { category: 'Kahve', name: 'Nescafe', icon: '', ...SUGAR },
+  { category: 'Kahve', name: 'Sütlü Nescafe', icon: '', ...SUGAR },
+  { category: 'Kahve', name: 'Filtre kahve', icon: '', optionLabel: 'Tercih', optionChoices: ['Sade', 'Sütlü'] },
+  { category: 'Diğer', name: 'Bitki çayı', icon: '', optionLabel: 'Çeşit', optionChoices: ['Ihlamur', 'Adaçayı', 'Papatya', 'Kuşburnu'] },
+  { category: 'Diğer', name: 'Yeşil çay', icon: '' },
+  { category: 'Diğer', name: 'Sıcak su', icon: '' },
+  { category: 'Diğer', name: 'Su', icon: '' }
 ];
 
 // Sipariş oluştur: günlük sayaçla artan sipariş numarası (işlem içinde).

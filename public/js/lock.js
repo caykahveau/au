@@ -1,6 +1,7 @@
 // Uygulama kilidi: telefonun kendi doğrulaması (parmak izi / yüz / ekran kilidi) ile açılır (WebAuthn).
 // Cihazdaki bir ekran kilididir; asıl kimlik doğrulama yine Firebase şifre girişidir.
 import { h } from './util.js';
+import { ic } from './icons.js';
 
 const KEY = 'cay.lock';
 const AWAY_MS = 5 * 60 * 1000; // bu kadar arka planda kalınca yeniden kilitlenir
@@ -53,7 +54,7 @@ export function lockView(main, ctx, uid, { onUnlock, onPassword }) {
   };
   main.append(h('div', { class: 'stack', style: { maxWidth: '420px', margin: '20px auto', textAlign: 'center' } },
     h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
-    h('h2', {}, '🔒 Uygulama kilitli'),
+    h('h2', {}, ic('lock'), ' Uygulama kilitli'),
     h('button', { class: 'btn big', type: 'button', onclick: open }, 'Parmak iziyle aç'),
     msg,
     h('button', { class: 'btn big ghost', type: 'button', onclick: onPassword }, 'Şifreyle giriş yap')));

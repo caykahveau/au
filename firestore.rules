@@ -65,6 +65,8 @@ service cloud.firestore {
     // ---------- Kişi giriş hesapları ----------
     match /members/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // Görevli, çağrı yapanın hangi çay ocağına bağlı olduğunu bulmak için tek kaydı okur (listeleyemez)
+      allow get: if isStaff();
       allow write: if isAdmin();
     }
 

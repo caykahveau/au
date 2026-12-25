@@ -2,6 +2,7 @@
 import { h, toast, dayKey, addDays, fmtDay, loadScript } from './util.js';
 import { db, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from './firebase.js';
 import { parseLunch } from './lunch-parse.js';
+import { ic } from './icons.js';
 
 const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 const KEEP_DAYS = 90; // bundan eski günler yeni yüklemede silinir
@@ -9,13 +10,13 @@ const ref = () => doc(db, 'settings', 'lunch');
 
 // Yemek adına bakarak simge seçilir; eşleşme yoksa sıradaki yerine göre (çorba, ana yemek, yardımcı, tatlı)
 const ICONS = [
-  [/ÇORBA/, '🍲'], [/MEYVE/, '🍎'], [/AYRAN|SÜT$|KOMPOSTO|HOŞAF/, '🥛'], [/CACIK|YOĞURT/, '🥣'],
-  [/BAKLAVA|TATLI|BROWNIE|SÜTLAÇ|PUDİNG|HELVA|KADAYIF|REVANİ|PASTA$|KEK|PROFİTEROL|KAZANDİBİ|MUHALLEBİ|SUPANGLE|TRİLEÇE|AŞURE|DONDURMA/, '🍰'],
-  [/BALIK|HAMSİ|SOMON|LEVREK/, '🐟'], [/TAVUK|PİLİÇ|HİNDİ/, '🍗'], [/KÖFTE|KEBA[PB]|(^| )ET( |Lİ|$)|DÖNER|KAVURMA/, '🍖'],
-  [/PİLAV/, '🍚'], [/MAKARNA|SPAGET|ERİŞTE/, '🍝'], [/BÖREK|MANTI/, '🥟'], [/SALATA|SLAW|TURŞU/, '🥗']
+  [/ÇORBA/, 'soup'], [/MEYVE/, 'fruit'], [/AYRAN|SÜT$|KOMPOSTO|HOŞAF/, 'glass'], [/CACIK|YOĞURT/, 'side'],
+  [/BAKLAVA|TATLI|BROWNIE|SÜTLAÇ|PUDİNG|HELVA|KADAYIF|REVANİ|PASTA$|KEK|PROFİTEROL|KAZANDİBİ|MUHALLEBİ|SUPANGLE|TRİLEÇE|AŞURE|DONDURMA/, 'sweet'],
+  [/BALIK|HAMSİ|SOMON|LEVREK|TAVUK|PİLİÇ|HİNDİ|KÖFTE|KEBA[PB]|(^| )ET( |Lİ|$)|DÖNER|KAVURMA/, 'main'],
+  [/PİLAV|MAKARNA|SPAGET|ERİŞTE|BÖREK|MANTI|SALATA|SLAW|TURŞU/, 'side']
 ];
-const FALLBACK = ['🍲', '🍽️', '🥗', '🍮'];
-const icon = (name, i) => (ICONS.find(([re]) => re.test(name.toLocaleUpperCase('tr'))) || [])[1] || FALLBACK[i] || '🍴';
+const FALLBACK = ['soup', 'main', 'side', 'sweet'];
+const icon = (name, i) => (ICONS.find(([re]) => re.test(name.toLocaleUpperCase('tr'))) || [])[1] || FALLBACK[i] || 'lunch';
 
 // Tamamı büyük harfle yazılmış adlar okunaklı hale getirilir (yalnızca ekranda)
 function pretty(name) {
@@ -27,7 +28,7 @@ function dishRow(text, i) {
   const m = text.match(/^(.*?)\s*\(?\s*(\d+)\s*(?:kkal|kcal)\s*\)?\.?$/i);
   const name = m ? m[1] : text;
   return h('li', {},
-    h('span', { class: 'dish-icon', 'aria-hidden': 'true' }, icon(name, i)),
+    h('span', { class: 'dish-icon', 'aria-hidden': 'true' }, ic(icon(name, i), 26)),
     h('span', { class: 'dish-name' }, pretty(name)),
     m ? h('span', { class: 'kcal' }, `${m[2]} kkal`) : '');
 }
@@ -44,10 +45,10 @@ function dayCard(key, dishes, open, onToggle) {
       h('span', { class: 'date-tile' }, h('b', {}, String(date.getDate())), h('small', {}, part({ month: 'short' }))),
       h('span', { class: 'day-title' },
         h('strong', {}, part({ weekday: 'long' })),
-        h('small', {}, today ? 'Bugünün menüsü' : food.map((d, i) => icon(d, i)).join(' '))),
-      h('span', { class: 'chevron', 'aria-hidden': 'true' }, '▾')),
+        h('small', {}, today ? 'Bugünün menüsü' : food.map((d, i) => [ic(icon(d, i), 18), ' ']))),
+      h('span', { class: 'chevron', 'aria-hidden': 'true' }, ic('chevron', 20))),
     h('ul', {}, food.map(dishRow)),
-    total ? h('div', { class: 'lunch-total' }, '🔥 ' + total) : '');
+    total ? h('div', { class: 'lunch-total' }, total) : '');
 }
 
 export function lunchView(main, _args, ctx) {
@@ -68,7 +69,7 @@ export function lunchView(main, _args, ctx) {
     else if (next[0] !== today) nodes.unshift(h('div', { class: 'muted' }, 'Bugün için liste yok.'));
     if (past.length) {
       nodes.push(h('button', { class: 'btn ghost', type: 'button', onclick: () => { showPast = !showPast; render(); } },
-        showPast ? 'Geçmiş günleri gizle ▲' : `Geçmiş günleri göster (${past.length}) ▼`));
+        showPast ? 'Geçmiş günleri gizle' : `Geçmiş günleri göster (${past.length})`));
       if (showPast) nodes.push(...past.map(card));
     }
     list.replaceChildren(...nodes);
@@ -131,7 +132,7 @@ export function lunchTab(box) {
           await save({ ...(snap.data()?.days || {}), ...days }, `${keys.length} günlük liste yayınlandı`);
           preview.replaceChildren(); input.value = '';
         } catch (e) { console.error(e); btn.disabled = false; toast('Kaydedilemedi: ' + (e.code || e.message), 'err', 5000); }
-      } }, `✔ Listeyi yayınla · ${keys.length} gün`);
+      } }, ic('check'), ` Listeyi yayınla · ${keys.length} gün`);
       preview.replaceChildren(
         h('h3', { style: { margin: 0 } }, 'Önizleme: kontrol edip yayınlayın'),
         changed ? h('div', { class: 'alert warn' }, `${changed} günün mevcut listesi yenisiyle değiştirilecek.`) : '',
@@ -142,7 +143,7 @@ export function lunchTab(box) {
 
   box.append(h('div', { class: 'stack', style: { maxWidth: '640px' } },
     h('p', { class: 'muted', style: { margin: 0 } }, 'Excel (.xlsx, .xls) ya da CSV dosyası seçin. Her satırda bir tarih ve yanındaki hücrelerde o günün yemekleri olmalı.'),
-    h('button', { class: 'btn ghost', type: 'button', onclick: () => downloadTemplate().catch((e) => toast(e.message, 'err', 5000)) }, '⬇ Örnek Excel şablonunu indir'),
+    h('button', { class: 'btn ghost', type: 'button', onclick: () => downloadTemplate().catch((e) => toast(e.message, 'err', 5000)) }, ic('download'), ' Örnek Excel şablonunu indir'),
     input, preview, published));
 
   return onSnapshot(ref(), (s) => {

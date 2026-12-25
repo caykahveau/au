@@ -77,8 +77,8 @@ exports.notifyNewOrder = onDocumentCreated({ document: 'orders/{id}', region: RE
   if (!o || o.status !== 'new') return;
   await push({
     station: await stationOf(o.userId),
-    title: `🔔 Yeni sipariş #${o.number}`,
-    body: `${o.name}${o.qrName ? ' · ' + o.qrName : ''} — ${o.voice ? '🎤 Sesli sipariş (dinlemek için açın)' : itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
+    title: `Yeni sipariş #${o.number}`,
+    body: `${o.name}${o.qrName ? ' · ' + o.qrName : ''} — ${o.voice ? 'Sesli sipariş (dinlemek için açın)' : itemsText(o.items)}${o.note ? ' · Not: ' + o.note : ''}`.slice(0, 240),
     tag: `order-${event.params.id}`,
     url: './#/admin/orders'
   });
@@ -94,7 +94,7 @@ exports.notifyCall = onDocumentWritten({ document: 'calls/{uid}', region: REGION
   const member = (await db.doc(`members/${event.params.uid}`).get()).data();
   await push({
     station: await stationOf(member?.userId),
-    title: '🛎️ Personel çağrısı',
+    title: 'Personel çağrısı',
     body: `${after.name}${after.qrName ? ' · ' + after.qrName : ''}${after.message ? ' — ' + after.message : ''}`.slice(0, 240),
     tag: `call-${event.params.uid}-${after.createdAt ? after.createdAt.toMillis() : Date.now()}`,
     url: './#/admin/orders'
