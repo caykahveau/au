@@ -1,3 +1,4 @@
+import { releasePush } from './push.js';
 // Müşteri tarafı ekranları: ana ekran, kimlik, menü, sepet, onay, siparişlerim.
 import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell, intercom } from './util.js';
 import { drinkArt } from './drink-art.js';
@@ -51,7 +52,9 @@ export function homeView(main, _args, ctx) {
     h('b', {}, '👋 ' + id.name),
     h('div', { class: 'row' },
       h('button', { class: 'btn sm ghost', type: 'button', onclick: changePassword }, 'Şifre değiştir'),
-      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => signOut(auth).catch(errToast) }, 'Çıkış')));
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: async () => {
+        try { if (session.isAdmin) await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
+      } }, 'Çıkış')));
 
   // Parmak iziyle kilit (yalnızca cihaz destekliyorsa görünür)
   const lockBox = h('div');
@@ -80,6 +83,8 @@ export function homeView(main, _args, ctx) {
     h('h2', { class: 'home-org' }, 'Ankara Üniversitesi'),
     banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who, lockBox,
     h('div', { class: 'stack' },
+      session.isAdmin ? h('a', { class: 'tile', href: '#/admin' },
+        h('span', { class: 'ico' }, '⚙️'), h('span', {}, 'Yönetici paneli', h('small', {}, 'Siparişler, menü, kişiler ve ayarlar'))) : null,
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, '☕'), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
       h('a', { class: 'tile', href: '#/voice' },

@@ -4,7 +4,7 @@ import {
   getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword as fbSignIn,
   signOut as fbSignOut
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig, ADMIN_EMAIL } from './firebase-config.js';
 import { setIdentity, clearIdentity } from './store.js';
 
@@ -72,6 +72,23 @@ export async function setUserPassword(uid, password) {
   await httpsCallable(getFunctions(app, 'europe-west1'), 'setUserPassword')({ uid, password });
 }
 
+// Yönetici de menüden sipariş verebilsin diye hesabına bir kişi kaydı bağlanır (yoksa bir kez oluşturulur).
+// Adı ve çay ocağı "Kişiler" sekmesinden değiştirilebilir.
+async function adminPerson(uid) {
+  const m = await getDoc(doc(db, 'members', uid));
+  let id = m.exists() ? m.data().userId : `yonetici-${uid}`;
+  let person = await getDoc(doc(db, 'users', id));
+  if (!person.exists()) {
+    id = `yonetici-${uid}`;
+    await setDoc(doc(db, 'users', id), { name: 'Yönetici', createdAt: serverTimestamp() });
+    person = await getDoc(doc(db, 'users', id));
+  }
+  if (!m.exists() || m.data().userId !== id) {
+    await setDoc(doc(db, 'members', uid), { userId: id, username: 'yönetici hesabı', createdAt: serverTimestamp() });
+  }
+  return { userId: id, name: person.data()?.name || 'Yönetici' };
+}
+
 const listeners = new Set();
 let resolveReady;
 const readyPromise = new Promise((r) => { resolveReady = r; });
@@ -102,6 +119,12 @@ if (configured) {
           const st = await getDoc(doc(db, 'staff', u.uid));
           session.isStaff = st.exists() && st.data().active === true;
           if (session.isStaff) { session.staffName = st.data().name || ''; session.staffGender = st.data().gender || ''; }
+        }
+        if (session.isAdmin) {
+          try {
+            session.member = await adminPerson(u.uid);
+            setIdentity({ type: 'user', ...session.member });
+          } catch (e) { console.warn('Yönetici kişi kaydı açılamadı', e); } // panel yine çalışır
         }
         if (!session.isAdmin && !session.isStaff) {
           const m = await getDoc(doc(db, 'members', u.uid));
