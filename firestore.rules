@@ -267,12 +267,14 @@ service cloud.firestore {
       allow create: if signedIn() && orderingOpen() && validNewOrder();
 
       // Yönetici her şeyi güncelleyebilir.
-      // Görevli yalnızca durumu (status) ve zaman damgalarını (times) değiştirebilir.
+      // Görevli yalnızca durumu (status), zaman damgalarını (times) ve kişiye yazdığı notu (staffNote) değiştirebilir.
       // Sipariş sahibi yalnızca "yeni" durumdaki siparişini iptal edebilir.
       allow update: if isAdmin()
         || (isStaff()
             && request.resource.data.status in ['new', 'preparing', 'ready', 'delivered', 'cancelled']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times', 'staffNote'])
+            && request.resource.data.get('staffNote', '') is string
+            && request.resource.data.get('staffNote', '').size() <= 200)
         || (signedIn()
             && resource.data.ownerUid == request.auth.uid
             && resource.data.status == 'new'
