@@ -222,16 +222,6 @@ export function beep() {
   } catch { /* yoksay */ }
 }
 
-// Çatal - kaşık simgesi (öğle yemeği)
-export function cutlery(size = 44) {
-  const t = document.createElement('template');
-  t.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:middle" fill="#546e7a">
-    <path d="M9 4h2.5v12H13V4h2.5v12H17V4h2.5v13c0 3-1.700 5-3.800 5.800V42a2.200 2.200 0 0 1-4.400 0V22.800C9.700 22 8 20 8 17V4z"/>
-    <path d="M34 4c-4.700 0-8 5-8 11.500 0 4.600 2.200 8 5.500 9.200V42a2.500 2.500 0 0 0 5 0V24.700c3.300-1.200 5.500-4.600 5.500-9.200C42 9 38.700 4 34 4z"/>
-  </svg>`;
-  return t.content.firstElementChild;
-}
-
 // Diyafon simgesi (masaüstü konuşma cihazı: hoparlör ızgarası, ışık ve konuşma tuşu)
 export function intercom(size = 44) {
   const t = document.createElement('template');

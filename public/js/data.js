@@ -16,12 +16,6 @@ export const OPEN_STATUSES = ['new', 'preparing', 'ready'];
 
 export const dataOf = (snap) => ({ id: snap.id, ...snap.data({ serverTimestamps: 'estimate' }) });
 
-// Yönetici Ayarlar'dan değiştirmediyse kullanılan hazır çağrı cümleleri
-export const DEFAULT_CALL_PHRASES = ['Arkadaşlardan biri gelsin', 'Bardakları toplar mısınız?', 'Yardım lazım'];
-
-// Çay ocakları (yönetici Ayarlar'dan değiştirebilir). Kişi ve görevli bir ocağa bağlanır.
-export const DEFAULT_STATIONS = ['Makam Çay Ocağı', 'Yemekhane Çay Ocağı'];
-
 export const CATEGORY_ORDER = ['Çay', 'Kahve', 'Diğer'];
 export function categoryRank(c) {
   const i = CATEGORY_ORDER.indexOf(c);
@@ -65,7 +59,7 @@ export const DEFAULT_DRINKS = [
 ];
 
 // Sipariş oluştur: günlük sayaçla artan sipariş numarası (işlem içinde).
-export async function placeOrder({ identity, items, note, voice }) {
+export async function placeOrder({ identity, items, note }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Oturum açılamadı');
   const key = dayKey();
@@ -82,31 +76,24 @@ export async function placeOrder({ identity, items, note, voice }) {
       customerType: identity.type,
       userId: identity.type === 'user' ? identity.userId : '',
       name: identity.name,
+      qrId: identity.qrId || '',
+      qrName: identity.qrName || '',
       ownerUid: user.uid,
       items,
       note: note || '',
       status: 'new',
       createdAt: serverTimestamp(),
-      times: {},
-      ...(voice ? { voice: voice.seconds } : {})
+      times: {}
     });
-    if (voice) tx.set(doc(db, 'orderAudio', orderRef.id), { ownerUid: user.uid, data: voice.data, createdAt: serverTimestamp() });
   });
   return { id: orderRef.id, number };
 }
 
-// by: durumu değiştiren kişi (kartta "İptal eden / Teslim eden" olarak görünür)
-export function setOrderStatus(orderId, status, by) {
+export function setOrderStatus(orderId, status) {
   return updateDoc(doc(db, 'orders', orderId), {
     status,
-    statusBy: String(by || '').slice(0, 60),
     ['times.' + status]: serverTimestamp()
   });
-}
-
-// Yönetici / görevli: kişiye yazılı not ('' notu kaldırır)
-export function setStaffNote(orderId, text) {
-  return updateDoc(doc(db, 'orders', orderId), { staffNote: String(text || '').trim().slice(0, 200) });
 }
 
 // ---------- Personel çağrısı ----------
@@ -122,6 +109,7 @@ export function callStaff({ identity, message }) {
     ownerUid: user.uid,
     name: identity.name,
     customerType: identity.type,
+    qrName: identity.qrName || '',
     ...(msg ? { message: msg } : {}),
     status: 'open',
     createdAt: serverTimestamp()
@@ -152,16 +140,9 @@ export function answerCall(callId, by, logId) {
   return batch.commit();
 }
 
-export function closedText(o) {
-  if (o.status !== 'cancelled' && o.status !== 'delivered') return '';
-  const what = o.status === 'cancelled' ? 'İptal eden' : 'Teslim eden';
-  const at = o.times?.[o.status]?.toDate?.();
-  return `${what}: ${o.statusBy || 'bilinmiyor'}${at ? ' · ' + at.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : ''}`;
-}
-
-// Yönetici / görevli: çağrıya yazılı cevap ('' cevabı kaldırır). Çağrı açık kalır.
-export function setCallReply(callId, text, logId) {
-  const patch = { reply: String(text || '').trim().slice(0, 200) };
+// Yönetici / görevli: çağrıya yazılı yanıt (çağrı açık kalır)
+export function replyCall(callId, reply, by, logId) {
+  const patch = { reply: reply.trim().slice(0, 100), repliedBy: by || '' };
   const batch = writeBatch(db);
   batch.update(doc(db, 'calls', callId), patch);
   if (logId) batch.update(doc(db, 'callLog', logId), patch);
@@ -170,7 +151,7 @@ export function setCallReply(callId, text, logId) {
 
 // Sipariş sahibi: yalnızca "yeni" siparişini iptal edebilir (güvenlik kuralıyla da zorunlu).
 export function cancelOwnOrder(orderId) {
-  return setOrderStatus(orderId, 'cancelled', 'Siparişi veren');
+  return setOrderStatus(orderId, 'cancelled');
 }
 
 // ---------- Stokta yok: "Gelince haber ver" ----------

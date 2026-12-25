@@ -1,13 +1,11 @@
 // Müşteri tarafı ekranları: ana ekran, kimlik, menü, sepet, onay, siparişlerim.
-import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell, intercom, cutlery } from './util.js';
+import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey, redBell, intercom } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
   db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where
 } from './firebase.js';
-import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, closedText, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone, DEFAULT_CALL_PHRASES } from './data.js';
+import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
 import * as store from './store.js';
-import { itemsText } from './stats.js';
-import { voiceSupported, voiceMessageModal } from './voice-msg.js';
 import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
@@ -39,7 +37,6 @@ export function homeView(main, _args, ctx) {
   ctx.setTitle(null, null);
   const id = store.getIdentity();
   const banner = h('div');
-  let orderingOpen = true;
 
   const changePassword = async () => {
     const np = prompt('Yeni şifreniz (en az 6 karakter):');
@@ -85,17 +82,10 @@ export function homeView(main, _args, ctx) {
     h('div', { class: 'stack' },
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, '☕'), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
-      h('a', { class: 'tile', href: '#/', onclick: (e) => {
-        e.preventDefault();
-        if (!voiceSupported()) toast('Bu cihaz ses kaydını desteklemiyor', 'err', 5000);
-        else if (!orderingOpen) toast('Şu anda sipariş alınmıyor', 'err', 5000);
-        else voiceMessageModal(id);
-      } },
-        h('span', { class: 'ico' }, intercom(44)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Ses kaydı gönderin, görevli dinlesin'))),
+      h('a', { class: 'tile', href: '#/voice' },
+        h('span', { class: 'ico' }, intercom(44)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Söyleyerek sipariş ver'))),
       h('a', { class: 'tile', href: '#/call', onclick: (e) => { e.preventDefault(); callModal(id); } },
         h('span', { class: 'ico' }, redBell(44)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
-      h('a', { class: 'tile', href: '#/lunch' },
-        h('span', { class: 'ico' }, cutlery(44)), h('span', {}, 'Öğle yemeği', h('small', {}, 'Günün ve haftanın yemek listesi'))),
       h('a', { class: 'tile', href: '#/my' },
         h('span', { class: 'ico' }, '🧾'), h('span', {}, 'Siparişlerim', h('small', {}, 'Siparişinin durumunu takip et')))
     )
@@ -103,7 +93,6 @@ export function homeView(main, _args, ctx) {
 
   return onSnapshot(doc(db, 'settings', 'app'), (s) => {
     const d = s.data() || {};
-    orderingOpen = d.orderingOpen !== false;
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, '⛔ Şu anda sipariş alınmıyor.') : '');
   }, () => {});
 }
@@ -111,6 +100,7 @@ export function homeView(main, _args, ctx) {
 // ============================================================
 //  PERSONEL ÇAĞIR (zil + kısa mesaj)
 // ============================================================
+const QUICK_CALLS = ['Arkadaşlardan biri gelsin', 'Bardakları toplar mısınız?', 'Yardım lazım'];
 const CALL_COOLDOWN = 30 * 1000;       // kapanmış çağrıdan sonra
 const CALL_RESEND_OPEN = 5 * 60 * 1000; // cevapsız çağrıyı tekrar göndermek için
 
@@ -122,34 +112,9 @@ function callModal(id) {
   const info = h('div');
   const sendBtn = h('button', { class: 'btn big', type: 'button' });
   const cancelBtn = h('button', { class: 'btn sm ghost', type: 'button' }, 'Çağrıyı iptal et');
-  const chips = h('div', { class: 'chips' });
-  // Bilgisayarda fareyle kaydırma: ok düğmeleri ve tekerlek (telefonda parmakla kayar, oklar gizlidir)
-  const arrow = (dir, sign, label) => h('button', {
-    class: 'chip-arrow', type: 'button', 'aria-label': label,
-    onclick: () => chips.scrollBy({ left: sign * chips.clientWidth * 0.7, behavior: 'smooth' })
-  }, dir);
-  const prevBtn = arrow('‹', -1, 'Sola kaydır');
-  const nextBtn = arrow('›', 1, 'Sağa kaydır');
-  const phraseRow = h('div', { class: 'chip-row' }, prevBtn, chips, nextBtn);
-  const paintArrows = () => {
-    const over = chips.scrollWidth > chips.clientWidth + 1;
-    prevBtn.hidden = nextBtn.hidden = !over;
-    prevBtn.disabled = chips.scrollLeft <= 1;
-    nextBtn.disabled = chips.scrollLeft + chips.clientWidth >= chips.scrollWidth - 1;
-  };
-  chips.addEventListener('scroll', paintArrows);
-  chips.addEventListener('wheel', (e) => {
-    if (chips.scrollWidth <= chips.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    e.preventDefault();
-    chips.scrollLeft += e.deltaY;
-  }, { passive: false });
-  const unsubPhrases = onSnapshot(doc(db, 'settings', 'app'), (s) => {
-    const list = (s.data() || {}).callPhrases;
-    chips.replaceChildren(...(Array.isArray(list) ? list : DEFAULT_CALL_PHRASES).map((t) => h('button', {
-      class: 'chip', type: 'button', onclick: () => { input.value = t; input.focus(); }
-    }, t)));
-    requestAnimationFrame(paintArrows);
-  }, () => {});
+  const chips = h('div', { class: 'chips' }, ...QUICK_CALLS.map((t) => h('button', {
+    class: 'chip', type: 'button', onclick: () => { input.value = t; input.focus(); }
+  }, t)));
 
   const ageMs = () => (call && call.createdAt ? Date.now() - toMs(call.createdAt) : Infinity);
   const toMs = (t) => (t && t.toMillis ? t.toMillis() : Date.now());
@@ -159,16 +124,17 @@ function callModal(id) {
     const age = ageMs();
     let wait = 0;
     if (st === 'open') {
-      info.replaceChildren(h('div', { class: 'alert warn' }, '⏳ Çağrınız iletildi. Personel ilgilenecek.'));
+      info.replaceChildren(h('div', { class: 'alert warn' }, '⏳ Çağrınız iletildi. Personel ilgilenecek.'),
+        call.reply ? h('div', { class: 'alert ok' }, `💬 ${call.reply}`) : '');
       wait = Math.max(0, CALL_RESEND_OPEN - age);
     } else if (st === 'done') {
-      info.replaceChildren(h('div', { class: 'alert ok' }, '✅ Personel ilgilendi.'));
+      info.replaceChildren(h('div', { class: 'alert ok' }, '✅ Personel ilgilendi.'),
+        call.reply ? h('div', { class: 'alert ok' }, `💬 ${call.reply}`) : '');
       wait = Math.max(0, CALL_COOLDOWN - age);
     } else {
       info.replaceChildren();
       if (st === 'cancelled') wait = Math.max(0, CALL_COOLDOWN - age);
     }
-    if (call?.reply && (st === 'open' || st === 'done')) info.append(h('div', { class: 'staff-note' }, '💬 Görevli: ' + call.reply));
     cancelBtn.style.display = st === 'open' ? '' : 'none';
     sendBtn.disabled = wait > 0;
     const s = Math.ceil(wait / 1000);
@@ -205,8 +171,8 @@ function callModal(id) {
 
   modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, redBell(30), 'Personel çağır'), h('div', { class: 'stack' },
     h('p', { class: 'muted', style: { margin: 0 } }, `${id.name}${id.qrName ? ' · ' + id.qrName : ''} olarak çağrılacak. Personelin ekranında zil çalar.`),
-    info, phraseRow, input, sendBtn, cancelBtn
-  ), { onClose: () => { clearInterval(tick); unsub(); unsubPhrases(); } });
+    info, chips, input, sendBtn, cancelBtn
+  ), { onClose: () => { clearInterval(tick); unsub(); } });
 }
 
 // ============================================================
@@ -289,8 +255,7 @@ export function orderView(main, _args, ctx) {
   function renderStrips(open) {
     strips.replaceChildren(...open.slice(0, 3).map((o) => h('a', { class: `status-strip s-${o.status}`, href: '#/my' },
       h('b', {}, `#${o.number} · ${CUSTOMER_LABEL[o.status]}`),
-      h('span', {}, o.voice ? itemsText(o) : (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')),
-      o.staffNote ? h('span', {}, '💬 ' + o.staffNote) : null)));
+      h('span', {}, (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')))));
   }
 
   function renderBanner() {
@@ -552,7 +517,7 @@ export function doneView(main, [orderId], ctx) {
     if (!waNo || !lastO) { wa.replaceChildren(); return; }
     const o = lastO;
     const txt = `Merhaba, #${o.number} numaralı siparişim (${o.name}): ` +
-      (o.voice ? 'sesli sipariş (uygulamadan dinleyebilirsiniz)' : o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ')) +
+      o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ') +
       (o.note ? `. Not: ${o.note}` : '');
     const a = h('a', { class: 'btn big wa', target: '_blank', rel: 'noopener',
       href: `https://wa.me/${waNo}?text=${encodeURIComponent(txt)}` });
@@ -580,8 +545,6 @@ export function doneView(main, [orderId], ctx) {
       h('div', { class: 'guest-name' }, o.name),
       h('div', {}, h('span', { class: `status s-${o.status}` }, CUSTOMER_LABEL[o.status])),
       h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'Sipariş no: #' + o.number),
-      o.voice ? h('div', { style: { marginTop: '12px' } }, itemsText(o)) : null,
-      o.staffNote ? h('div', { class: 'staff-note' }, '💬 Görevli: ' + o.staffNote) : null,
       h('ul', { class: 'items', style: { textAlign: 'left', maxWidth: '320px', margin: '16px auto 0' } },
         o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name, i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))));
   }, errToast);
@@ -608,10 +571,7 @@ export function myOrdersView(main, _args, ctx) {
       h('span', { class: 'order-time' }, `${o.dayKey.split('-').reverse().join('.')} ${fmtTime(o.createdAt)}`)),
     h('ul', { class: 'items' }, o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name,
       i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
-    o.voice ? h('div', {}, itemsText(o)) : null,
     o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
-    o.staffNote ? h('div', { class: 'staff-note' }, '💬 Görevli: ' + o.staffNote) : null,
-    closedText(o) ? h('div', { class: 'muted small' }, closedText(o)) : null,
     o.status === 'new'
       ? h('div', { class: 'actions' }, h('button', {
           class: 'btn sm danger',
@@ -656,17 +616,11 @@ export function startReadyWatcher() {
   const uid = session.user && session.user.uid;
   if (!uid) return () => {};
   let prev = null;
-  let prevNotes = {};
   const stopOrders = onSnapshot(query(collection(db, 'orders'), where('ownerUid', '==', uid)), (snap) => {
     const cur = {};
-    const notes = {};
-    snap.docs.forEach((d) => { cur[d.id] = d.data().status; notes[d.id] = d.data().staffNote || ''; });
+    snap.docs.forEach((d) => { cur[d.id] = d.data().status; });
     if (prev) {
       for (const d of snap.docs) {
-        if (notes[d.id] && d.id in prev && notes[d.id] !== prevNotes[d.id]) {
-          toast(`💬 Görevli (#${d.data().number}): ${notes[d.id]}`, 'ok', 12000);
-          beep();
-        }
         if (cur[d.id] === 'ready' && prev[d.id] && prev[d.id] !== 'ready') {
           toast(`🍵 #${d.data().number} numaralı siparişiniz servis ediliyor!`, 'ok', 9000);
           beep();
@@ -674,24 +628,24 @@ export function startReadyWatcher() {
       }
     }
     prev = cur;
-    prevNotes = notes;
   }, () => {});
 
   // Personel çağrısı yanıtlanınca (açık → ilgilenildi) haber ver
   let prevCall = null;
-  let prevReply = null; // null: henüz ilk veri gelmedi
+  let prevReply = null;
   const stopCall = onSnapshot(doc(db, 'calls', uid), (s) => {
     const st = s.exists() ? s.data().status : null;
-    const reply = (s.exists() && s.data().reply) || '';
-    if (prevReply !== null && reply && reply !== prevReply) {
-      toast(`💬 Görevli: ${reply}`, 'ok', 12000);
-      beep();
-    }
-    prevReply = reply;
     if (prevCall === 'open' && st === 'done') {
       toast(h('span', {}, redBell(22, true), ' Personel ilgileniyor'), 'ok', 7000);
       beep();
     }
+    const reply = (s.exists() && s.data().reply) || '';
+    // İlk okumada yalnızca hâlâ açık çağrının yanıtı gösterilir
+    if (reply && reply !== prevReply && (prevReply !== null || st === 'open')) {
+      toast(h('span', {}, redBell(22, true), ` Personel: ${reply}`), 'ok', 10000);
+      beep();
+    }
+    prevReply = reply;
     prevCall = st;
   }, () => {});
 
