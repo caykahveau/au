@@ -5,7 +5,7 @@ import { drinkArt } from './drink-art.js';
 import {
   db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where
 } from './firebase.js';
-import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
+import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, closedText, DEFAULT_CALL_PHRASES, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
 import * as store from './store.js';
 import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
@@ -117,7 +117,6 @@ export function homeView(main, _args, ctx) {
 // ============================================================
 //  PERSONEL ÇAĞIR (zil + kısa mesaj)
 // ============================================================
-const QUICK_CALLS = ['Arkadaşlardan biri gelsin', 'Bardakları toplar mısınız?', 'Yardım lazım'];
 const CALL_COOLDOWN = 30 * 1000;       // kapanmış çağrıdan sonra
 const CALL_RESEND_OPEN = 5 * 60 * 1000; // cevapsız çağrıyı tekrar göndermek için
 
@@ -129,9 +128,33 @@ function callModal(id) {
   const info = h('div');
   const sendBtn = h('button', { class: 'btn big', type: 'button' });
   const cancelBtn = h('button', { class: 'btn sm ghost', type: 'button' }, 'Çağrıyı iptal et');
-  const chips = h('div', { class: 'chips' }, ...QUICK_CALLS.map((t) => h('button', {
-    class: 'chip', type: 'button', onclick: () => { input.value = t; input.focus(); }
-  }, t)));
+  const chips = h('div', { class: 'chips' });
+  // Bilgisayarda fareyle kaydırma: ok düğmeleri ve tekerlek (telefonda parmakla kayar, oklar gizlidir)
+  const arrow = (dir, label) => h('button', {
+    class: 'chip-arrow ' + (dir < 0 ? 'prev' : 'next'), type: 'button', 'aria-label': label,
+    onclick: () => chips.scrollBy({ left: dir * chips.clientWidth * 0.7, behavior: 'smooth' })
+  }, ic('chevron', 22));
+  const prevBtn = arrow(-1, 'Sola kaydır');
+  const nextBtn = arrow(1, 'Sağa kaydır');
+  const phraseRow = h('div', { class: 'chip-row' }, prevBtn, chips, nextBtn);
+  const paintArrows = () => {
+    prevBtn.hidden = nextBtn.hidden = !(chips.scrollWidth > chips.clientWidth + 1);
+    prevBtn.disabled = chips.scrollLeft <= 1;
+    nextBtn.disabled = chips.scrollLeft + chips.clientWidth >= chips.scrollWidth - 1;
+  };
+  chips.addEventListener('scroll', paintArrows);
+  chips.addEventListener('wheel', (e) => {
+    if (chips.scrollWidth <= chips.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    chips.scrollLeft += e.deltaY;
+  }, { passive: false });
+  const unsubPhrases = onSnapshot(doc(db, 'settings', 'app'), (s) => {
+    const list = (s.data() || {}).callPhrases;
+    chips.replaceChildren(...(Array.isArray(list) ? list : DEFAULT_CALL_PHRASES).map((t) => h('button', {
+      class: 'chip', type: 'button', onclick: () => { input.value = t; input.focus(); }
+    }, t)));
+    requestAnimationFrame(paintArrows);
+  }, () => {});
 
   const ageMs = () => (call && call.createdAt ? Date.now() - toMs(call.createdAt) : Infinity);
   const toMs = (t) => (t && t.toMillis ? t.toMillis() : Date.now());
@@ -188,8 +211,8 @@ function callModal(id) {
 
   modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, ic('bell', 30), 'Personel çağır'), h('div', { class: 'stack' },
     h('p', { class: 'muted', style: { margin: 0 } }, `${id.name}${id.qrName ? ' · ' + id.qrName : ''} olarak çağrılacak. Personelin ekranında zil çalar.`),
-    info, chips, input, sendBtn, cancelBtn
-  ), { onClose: () => { clearInterval(tick); unsub(); } });
+    info, phraseRow, input, sendBtn, cancelBtn
+  ), { onClose: () => { clearInterval(tick); unsub(); unsubPhrases(); } });
 }
 
 // ============================================================
@@ -594,6 +617,7 @@ export function myOrdersView(main, _args, ctx) {
     o.voice ? h('div', {}, itemsText(o)) : null,
     o.note ? h('div', { class: 'note' }, ic('note'), ' ' + o.note) : null,
     o.staffNote ? h('div', { class: 'staff-note' }, `Görevli: ${o.staffNote}`) : null,
+    closedText(o) ? h('div', { class: 'muted small' }, closedText(o)) : null,
     o.status === 'new'
       ? h('div', { class: 'actions' }, h('button', {
           class: 'btn sm danger',
