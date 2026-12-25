@@ -288,7 +288,8 @@ export function orderView(main, _args, ctx) {
   function renderStrips(open) {
     strips.replaceChildren(...open.slice(0, 3).map((o) => h('a', { class: `status-strip s-${o.status}`, href: '#/my' },
       h('b', {}, `#${o.number} · ${CUSTOMER_LABEL[o.status]}`),
-      h('span', {}, o.voice ? itemsText(o) : (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')))));
+      h('span', {}, o.voice ? itemsText(o) : (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')),
+      o.staffNote ? h('span', {}, '💬 ' + o.staffNote) : null)));
   }
 
   function renderBanner() {
@@ -579,6 +580,7 @@ export function doneView(main, [orderId], ctx) {
       h('div', {}, h('span', { class: `status s-${o.status}` }, CUSTOMER_LABEL[o.status])),
       h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'Sipariş no: #' + o.number),
       o.voice ? h('div', { style: { marginTop: '12px' } }, itemsText(o)) : null,
+      o.staffNote ? h('div', { class: 'staff-note' }, '💬 Görevli: ' + o.staffNote) : null,
       h('ul', { class: 'items', style: { textAlign: 'left', maxWidth: '320px', margin: '16px auto 0' } },
         o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name, i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))));
   }, errToast);
@@ -607,6 +609,7 @@ export function myOrdersView(main, _args, ctx) {
       i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
     o.voice ? h('div', {}, itemsText(o)) : null,
     o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
+    o.staffNote ? h('div', { class: 'staff-note' }, '💬 Görevli: ' + o.staffNote) : null,
     o.status === 'new'
       ? h('div', { class: 'actions' }, h('button', {
           class: 'btn sm danger',
@@ -651,11 +654,17 @@ export function startReadyWatcher() {
   const uid = session.user && session.user.uid;
   if (!uid) return () => {};
   let prev = null;
+  let prevNotes = {};
   const stopOrders = onSnapshot(query(collection(db, 'orders'), where('ownerUid', '==', uid)), (snap) => {
     const cur = {};
-    snap.docs.forEach((d) => { cur[d.id] = d.data().status; });
+    const notes = {};
+    snap.docs.forEach((d) => { cur[d.id] = d.data().status; notes[d.id] = d.data().staffNote || ''; });
     if (prev) {
       for (const d of snap.docs) {
+        if (notes[d.id] && d.id in prev && notes[d.id] !== prevNotes[d.id]) {
+          toast(`💬 Görevli (#${d.data().number}): ${notes[d.id]}`, 'ok', 12000);
+          beep();
+        }
         if (cur[d.id] === 'ready' && prev[d.id] && prev[d.id] !== 'ready') {
           toast(`🍵 #${d.data().number} numaralı siparişiniz servis ediliyor!`, 'ok', 9000);
           beep();
@@ -663,6 +672,7 @@ export function startReadyWatcher() {
       }
     }
     prev = cur;
+    prevNotes = notes;
   }, () => {});
 
   // Personel çağrısı yanıtlanınca (açık → ilgilenildi) haber ver

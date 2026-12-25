@@ -102,6 +102,11 @@ export function setOrderStatus(orderId, status) {
   });
 }
 
+// Yönetici / görevli: kişiye yazılı not ('' notu kaldırır)
+export function setStaffNote(orderId, text) {
+  return updateDoc(doc(db, 'orders', orderId), { staffNote: String(text || '').trim().slice(0, 200) });
+}
+
 // ---------- Personel çağrısı ----------
 // Belge kimliği = çağıranın uid'i (kişi başına tek çağrı; kurallar tekrarı 30 sn / 5 dk ile sınırlar).
 export function callStaff({ identity, message }) {

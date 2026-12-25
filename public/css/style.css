@@ -451,3 +451,6 @@ body.is-offline .sticky-head { top: calc(96px + env(safe-area-inset-top, 0px)); 
 audio { width: 100%; }
 .voice-play { margin: 8px 0; }
 .voice-play .btn { width: 100%; }
+
+/* Görevlinin kişiye yazdığı not */
+.staff-note { background: #e8f0fa; color: #10233d; border-left: 4px solid var(--brand); border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-weight: 600; overflow-wrap: anywhere; text-align: left; }

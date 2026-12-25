@@ -10,12 +10,12 @@ import {
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
-  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
+  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, setStaffNote, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
-import { lunchTab } from './lunch.js';
+import { lunchTab, lunchView } from './lunch.js';
 
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
 const baseUrl = () => location.href.split('#')[0];
@@ -58,8 +58,9 @@ const TABS = [
   ['orders', '🧾 Siparişler'], ['menu', '☕ Menü'], ['users', '👥 Kişiler'],
   ['calls', '🛎️ Çağrılar'], ['alerts', '🔔 Haber Ver'], ['lunch', '🍽️ Yemek Listesi'], ['reports', '📊 Raporlar'], ['staff', '🧑‍🍳 Görevliler'], ['settings', '⚙️ Ayarlar']
 ];
-// Görevli yalnızca Siparişler sekmesini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
-const STAFF_TABS = TABS.filter(([k]) => k === 'orders');
+// Görevli Siparişler ve Yemek Listesi (yalnızca görüntüleme) sekmelerini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
+const STAFF_TABS = TABS.filter(([k]) => k === 'orders' || k === 'lunch');
+const staffLunchTab = (box) => lunchView(box, [], { setTitle: () => {} });
 
 function panel(main, startTab) {
   const tabs = session.isAdmin ? TABS : STAFF_TABS;
@@ -251,7 +252,7 @@ function panel(main, startTab) {
   function mountTab() {
     if (tabCleanup) { try { tabCleanup(); } catch (e) { console.error(e); } tabCleanup = null; }
     body.replaceChildren();
-    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: lunchTab }[current];
+    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: session.isAdmin ? lunchTab : staffLunchTab }[current];
     tabCleanup = fn(body, P) || null;
   }
 
@@ -446,6 +447,29 @@ function ordersTab(box, P) {
         r.opts.size ? h('span', { class: 'sum-opts' }, [...r.opts].map(([k, v]) => `${k} ×${v}`).join(' · ')) : null)))));
   }
 
+  // Görevliden kişiye yazılı geri bildirim
+  function noteModal(o) {
+    const input = h('textarea', { class: 'input', rows: '3', maxlength: '200', placeholder: 'Örn: 5 dakikaya getiriyorum' });
+    input.value = o.staffNote || '';
+    const save = async (text) => {
+      try {
+        await setStaffNote(o.id, text);
+        close();
+        toast(text ? 'Not gönderildi' : 'Not silindi', 'ok');
+      } catch (e) { errToast(e); }
+    };
+    const close = modal(`#${o.number} · ${o.name}`, h('div', { class: 'stack' },
+      h('div', { class: 'muted' }, 'Not, siparişi veren kişinin ekranında görünür.'),
+      input,
+      h('button', { class: 'btn big ok', type: 'button', onclick: () => {
+        const text = input.value.trim();
+        if (!text) { toast('Önce notu yazın', 'err'); return; }
+        save(text);
+      } }, '✔ Gönder'),
+      o.staffNote ? h('button', { class: 'btn ghost', type: 'button', onclick: () => save('') }, 'Notu sil') : null));
+    input.focus();
+  }
+
   function orderCard(o) {
     const idx = FLOW.indexOf(o.status);
     const next = idx >= 0 ? FLOW[idx + 1] : null;
@@ -467,6 +491,7 @@ function ordersTab(box, P) {
         i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
       o.voice ? voicePlayer(o) : null,
       o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
+      o.staffNote ? h('div', { class: 'staff-note' }, '💬 Görevli notu: ' + o.staffNote) : null,
       h('div', { class: 'meta' },
         h('span', { class: `status s-${o.status}` }, STATUS[o.status].label),
         late ? h('span', { class: 'late-tag' }, '⚠ Gecikti') : null,
@@ -484,6 +509,7 @@ function ordersTab(box, P) {
             ? () => { if (confirm(`#${o.number} numaralı siparişi iptal etmek istiyor musunuz?`)) go('cancelled')(); }
             : go(s)
         }, STATUS[s].short)),
+        h('button', { class: 'mini', onclick: () => noteModal(o) }, o.staffNote ? '✍️ Notu değiştir' : '✍️ Not yaz'),
         session.isAdmin ? h('button', {
           class: 'mini danger', title: 'Kalıcı olarak sil',
           onclick: async () => {
@@ -1142,7 +1168,7 @@ function reportsTab(box, P) {
 async function exportExcel(orders, stats, from, to) {
   const detail = [...orders].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)).map((o) => ({
     'Tarih': o.dayKey, 'Saat': fmtTime(o.createdAt), 'Sipariş No': o.number, 'Kişi': o.name,
-        'İçecekler': itemsText(o), 'Toplam adet': orderDrinkCount(o), 'Not': o.note || '', 'Durum': STATUS[o.status].label,
+        'İçecekler': itemsText(o), 'Toplam adet': orderDrinkCount(o), 'Not': o.note || '', 'Görevli notu': o.staffNote || '', 'Durum': STATUS[o.status].label,
     'Hazırlık süresi (dk)': minutesBetween(o.createdAt, o.times?.ready) ?? ''
   }));
   const sheets = {
