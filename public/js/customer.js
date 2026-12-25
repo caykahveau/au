@@ -11,6 +11,8 @@ import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
 import { ic } from './icons.js';
+import { voiceSupported, voiceMessageModal } from './voice-msg.js';
+import { itemsText } from './stats.js';
 
 // Müşteriye gösterilen sade durum etiketleri (görevli ekranı kendi etiketlerini kullanır)
 const CUSTOMER_LABEL = { new: 'Alındı', preparing: 'Hazırlanıyor', ready: 'Servis ediliyor', delivered: 'Teslim edildi', cancelled: 'İptal edildi' };
@@ -38,6 +40,7 @@ function importantDaysCard() {
 export function homeView(main, _args, ctx) {
   ctx.setTitle(null, null);
   const id = store.getIdentity();
+  let orderingOpen = true;
   const banner = h('div');
 
   const changePassword = async () => {
@@ -88,8 +91,13 @@ export function homeView(main, _args, ctx) {
         h('span', { class: 'ico' }, ic('gear', 34)), h('span', {}, 'Yönetici paneli', h('small', {}, 'Siparişler, menü, kişiler ve ayarlar'))) : null,
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, ic('cup', 34)), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
-      h('a', { class: 'tile', href: '#/voice' },
-        h('span', { class: 'ico' }, ic('mic', 34)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Söyleyerek sipariş ver'))),
+      h('a', { class: 'tile', href: '#/', onclick: (e) => {
+        e.preventDefault();
+        if (!voiceSupported()) toast('Bu cihaz ses kaydını desteklemiyor', 'err', 5000);
+        else if (!orderingOpen) toast('Şu anda sipariş alınmıyor', 'err', 5000);
+        else voiceMessageModal(id);
+      } },
+        h('span', { class: 'ico' }, ic('mic', 34)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Ses kaydı gönderin, görevli dinlesin'))),
       h('a', { class: 'tile', href: '#/call', onclick: (e) => { e.preventDefault(); callModal(id); } },
         h('span', { class: 'ico call' }, ic('bell', 34)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
       h('a', { class: 'tile', href: '#/lunch' },
@@ -101,6 +109,7 @@ export function homeView(main, _args, ctx) {
 
   return onSnapshot(doc(db, 'settings', 'app'), (s) => {
     const d = s.data() || {};
+    orderingOpen = d.orderingOpen !== false;
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.') : '');
   }, () => {});
 }
@@ -263,7 +272,7 @@ export function orderView(main, _args, ctx) {
   function renderStrips(open) {
     strips.replaceChildren(...open.slice(0, 3).map((o) => h('a', { class: `status-strip s-${o.status}`, href: '#/my' },
       h('b', {}, `#${o.number} · ${CUSTOMER_LABEL[o.status]}`),
-      h('span', {}, (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')))));
+      h('span', {}, o.voice ? itemsText(o) : (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')))));
   }
 
   function renderBanner() {
@@ -525,7 +534,7 @@ export function doneView(main, [orderId], ctx) {
     if (!waNo || !lastO) { wa.replaceChildren(); return; }
     const o = lastO;
     const txt = `Merhaba, #${o.number} numaralı siparişim (${o.name}): ` +
-      o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ') +
+      (o.voice ? 'sesli sipariş (uygulamadan dinleyebilirsiniz)' : o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ')) +
       (o.note ? `. Not: ${o.note}` : '');
     const a = h('a', { class: 'btn big wa', target: '_blank', rel: 'noopener',
       href: `https://wa.me/${waNo}?text=${encodeURIComponent(txt)}` });
@@ -553,6 +562,7 @@ export function doneView(main, [orderId], ctx) {
       h('div', { class: 'guest-name' }, o.name),
       h('div', {}, h('span', { class: `status s-${o.status}` }, CUSTOMER_LABEL[o.status])),
       h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'Sipariş no: #' + o.number),
+      o.voice ? h('div', { style: { marginTop: '12px' } }, itemsText(o)) : null,
       h('ul', { class: 'items', style: { textAlign: 'left', maxWidth: '320px', margin: '16px auto 0' } },
         o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name, i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))));
   }, errToast);
@@ -579,6 +589,7 @@ export function myOrdersView(main, _args, ctx) {
       h('span', { class: 'order-time' }, `${o.dayKey.split('-').reverse().join('.')} ${fmtTime(o.createdAt)}`)),
     h('ul', { class: 'items' }, o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name,
       i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
+    o.voice ? h('div', {}, itemsText(o)) : null,
     o.note ? h('div', { class: 'note' }, ic('note'), ' ' + o.note) : null,
     o.status === 'new'
       ? h('div', { class: 'actions' }, h('button', {

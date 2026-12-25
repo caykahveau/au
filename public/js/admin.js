@@ -16,6 +16,7 @@ import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 import { ic } from './icons.js';
 import { lunchTab, lunchView } from './lunch.js';
+import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
 
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
 const baseUrl = () => location.href.split('#')[0];
@@ -336,6 +337,7 @@ function panel(main, startTab) {
   document.addEventListener('visibilitychange', onVisible);
   lockScreen();
 
+  removeOldAudio(); // önceki günlerin ses kayıtları
   beat();
   renderTabs();
   mountTab();
@@ -419,6 +421,7 @@ function ordersTab(box, P) {
         orders.slice(i, i + 400).forEach((o) => batch.delete(doc(db, 'orders', o.id)));
         await batch.commit();
       }
+      orders.filter((o) => o.voice).forEach((o) => removeAudio(o.id));
       // Sipariş numarası yeniden 1'den başlasın
       try { await deleteDoc(doc(db, 'counters', date)); } catch (e) { console.warn(e); }
       toast(`${n} sipariş silindi`, 'ok');
@@ -538,6 +541,7 @@ function ordersTab(box, P) {
         h('span', { class: 'order-time' }, fmtTime(o.createdAt))),
       h('ul', { class: 'items' }, (o.items || []).map((i) => h('li', {}, h('b', {}, `${i.qty} ×`), ' ', i.name,
         i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
+      o.voice ? voicePlayer(o) : null,
       o.note ? h('div', { class: 'note' }, ic('note'), ' ' + o.note) : null,
       h('div', { class: 'meta' },
         h('span', { class: `status s-${o.status}` }, STATUS[o.status].label),
@@ -560,7 +564,7 @@ function ordersTab(box, P) {
           class: 'mini danger', title: 'Kalıcı olarak sil',
           onclick: async () => {
             if (!confirm(`#${o.number} numaralı sipariş (${o.name}) KALICI olarak silinsin mi?\nBu işlem geri alınamaz.`)) return;
-            try { await deleteDoc(doc(db, 'orders', o.id)); toast('Sipariş silindi', 'ok'); } catch (e) { errToast(e); }
+            try { await deleteDoc(doc(db, 'orders', o.id)); if (o.voice) removeAudio(o.id); toast('Sipariş silindi', 'ok'); } catch (e) { errToast(e); }
           }
         }, ic('trash'), ' Sil') : null));
   }

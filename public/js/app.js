@@ -65,7 +65,6 @@ function errorScreen(e) {
 const routes = [
   [/^#?\/?$/, () => import('./customer.js').then((m) => m.homeView)],
   [/^#\/lunch$/, () => import('./lunch.js').then((m) => m.lunchView)],
-  [/^#\/voice$/, () => import('./voice.js').then((m) => m.voiceView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],
   [/^#\/cart$/, () => import('./customer.js').then((m) => m.cartView)],
   [/^#\/done\/([^/]+)$/, () => import('./customer.js').then((m) => m.doneView)],

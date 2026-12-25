@@ -3,6 +3,7 @@
 import { h, toast, modal } from './util.js';
 import { db, doc, getDoc, getDocs, deleteDoc, collection, query, where } from './firebase.js';
 import { placeOrder } from './data.js';
+import { ic } from './icons.js';
 
 export const MAX_SECONDS = 15;
 const MAX_CHARS = 400000; // güvenlik kuralındaki sınırla aynı
@@ -26,7 +27,7 @@ const players = new Map();
 export function voicePlayer(o) {
   if (players.has(o.id)) return players.get(o.id);
   const box = h('div', { class: 'voice-play' });
-  const btn = h('button', { class: 'btn alt', type: 'button' }, `▶ Sesli siparişi dinle (${o.voice} sn)`);
+  const btn = h('button', { class: 'btn alt', type: 'button' }, ic('play'), ` Sesli siparişi dinle (${o.voice} sn)`);
   btn.onclick = async () => {
     btn.disabled = true;
     try {
@@ -59,7 +60,7 @@ export function voiceMessageModal(identity) {
   let starting = false;
   const info = h('div');
   const review = h('div', { class: 'stack' });
-  const recBtn = h('button', { class: 'btn big', type: 'button' }, '🎤 Kayda başla');
+  const recBtn = h('button', { class: 'btn big', type: 'button' }, ic('mic'), ' Kayda başla');
   const warn = (t) => info.replaceChildren(t ? h('div', { class: 'alert warn' }, t) : '');
   const release = () => {
     clearInterval(timer);
@@ -82,7 +83,7 @@ export function voiceMessageModal(identity) {
         release(); rec = null;
         if (closed) return;
         recBtn.classList.remove('danger');
-        recBtn.textContent = '🎤 Yeniden kaydet';
+        recBtn.replaceChildren(ic('mic'), ' Yeniden kaydet');
         const seconds = Math.min(MAX_SECONDS, Math.max(1, Math.round((Date.now() - began) / 1000)));
         const data = parts.length ? await toDataUrl(new Blob(parts, { type: r.mimeType || type || 'audio/webm' })) : '';
         if (!data) return warn('Kayıt alınamadı, tekrar deneyin.');
@@ -95,7 +96,7 @@ export function voiceMessageModal(identity) {
       recBtn.classList.add('danger');
       const paint = () => {
         const left = MAX_SECONDS - Math.floor((Date.now() - began) / 1000);
-        recBtn.textContent = `⏹ Bitir (${Math.max(0, left)} sn)`;
+        recBtn.replaceChildren(ic('stop'), ` Bitir (${Math.max(0, left)} sn)`);
         if (left <= 0 && r.state === 'recording') r.stop();
       };
       paint();
@@ -107,7 +108,7 @@ export function voiceMessageModal(identity) {
   }
 
   function showReview() {
-    const send = h('button', { class: 'btn big ok', type: 'button' }, '✔ Gönder');
+    const send = h('button', { class: 'btn big ok', type: 'button' }, ic('check'), ' Gönder');
     send.onclick = async () => {
       send.disabled = recBtn.disabled = true; send.textContent = 'Gönderiliyor…';
       try {
@@ -116,7 +117,7 @@ export function voiceMessageModal(identity) {
         location.hash = `#/done/${res.id}`;
       } catch (e) {
         console.error(e);
-        send.disabled = recBtn.disabled = false; send.textContent = '✔ Gönder';
+        send.disabled = recBtn.disabled = false; send.replaceChildren(ic('check'), ' Gönder');
         warn(e.code === 'permission-denied' ? 'Gönderilemedi. Sipariş alımı kapatılmış olabilir.' : 'Gönderilemedi: ' + (e.code || e.message));
       }
     };

@@ -41,6 +41,7 @@ const P = {
   out: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
   warn: '<path d="M12 4l9.5 16.5h-19ZM12 10v4M12 17.5v.2"/>',
   block: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   play: '<path d="M7 4l13 8-13 8Z"/>',
   box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5ZM3 8l9 5 9-5M12 13v8"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.5-5.800M20 3v5h-5"/>',

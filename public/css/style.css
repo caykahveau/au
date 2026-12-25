@@ -456,3 +456,8 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: ro
 .lunch-day.today .day-title strong { font-size: 1.25rem; }
 .lunch-day.today .day-title small, .lunch-day.today .chevron { color: #fff; opacity: .9; }
 
+
+/* Sesli sipariş */
+audio { width: 100%; }
+.voice-play { margin: 8px 0; }
+.voice-play .btn { width: 100%; }

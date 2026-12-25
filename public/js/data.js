@@ -59,7 +59,7 @@ export const DEFAULT_DRINKS = [
 ];
 
 // Sipariş oluştur: günlük sayaçla artan sipariş numarası (işlem içinde).
-export async function placeOrder({ identity, items, note }) {
+export async function placeOrder({ identity, items, note, voice }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Oturum açılamadı');
   const key = dayKey();
@@ -83,8 +83,10 @@ export async function placeOrder({ identity, items, note }) {
       note: note || '',
       status: 'new',
       createdAt: serverTimestamp(),
-      times: {}
+      times: {},
+      ...(voice ? { voice: voice.seconds } : {})
     });
+    if (voice) tx.set(doc(db, 'orderAudio', orderRef.id), { ownerUid: user.uid, data: voice.data, createdAt: serverTimestamp() });
   });
   return { id: orderRef.id, number };
 }
