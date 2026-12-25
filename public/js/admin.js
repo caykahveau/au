@@ -10,7 +10,7 @@ import {
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
-  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, setStaffNote, closedText, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
+  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, setStaffNote, setCallReply, closedText, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
@@ -172,12 +172,33 @@ function panel(main, startTab) {
         h('b', {}, h('span', { class: 'bell' }, redBell(26)), ` ${c.name}${c.qrName ? ' · ' + c.qrName : ''}`),
         c.message ? h('div', { class: 'call-msg' }, c.message) : null,
         stationOfName(c.name) ? h('div', { class: 'call-msg' }, `📍 ${stationOfName(c.name)}`) : null,
+        c.reply ? h('div', { class: 'call-msg' }, '💬 Notunuz: ' + c.reply) : null,
         h('small', {}, `${fmtTime(c.createdAt)} · ${durText(minutesBetween(c.createdAt, new Date()))} önce`)),
-      h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
-        e.currentTarget.disabled = true;
-        try { await answerCall(c.id, session.isAdmin ? 'Yönetici' : session.staffName, c.logId); } catch (err) { errToast(err); e.currentTarget.disabled = false; }
-      } }, '✓ İlgilendim'))));
+      h('div', { class: 'call-actions' },
+        h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { await answerCall(c.id, session.isAdmin ? 'Yönetici' : session.staffName, c.logId); } catch (err) { errToast(err); e.currentTarget.disabled = false; }
+        } }, '✓ İlgilendim'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => replyModal(c) }, c.reply ? '✍️ Notu değiştir' : '✍️ Not yaz')))));
   }
+
+  // Çağrıyı yapan kişiye yazılı geri bildirim
+  function replyModal(c) {
+    const input = h('textarea', { class: 'input', rows: '3', maxlength: '200', placeholder: 'Örn: 5 dakikaya geliyorum' });
+    input.value = c.reply || '';
+    const close = modal(`Çağrı · ${c.name}`, h('div', { class: 'stack' },
+      h('div', { class: 'muted' }, 'Not, çağıran kişinin ekranında görünür. Çağrı "İlgilendim"e basılana kadar açık kalır.'),
+      input,
+      h('button', { class: 'btn big ok', type: 'button', onclick: async () => {
+        const text = input.value.trim();
+        if (!text) { toast('Önce notu yazın', 'err'); return; }
+        try { await setCallReply(c.id, text, c.logId); close(); toast('Not gönderildi', 'ok'); } catch (e) { errToast(e); }
+      } }, '✔ Gönder')));
+    input.focus();
+  }
+
+  const rung = new Map(); // çağrı kimliği → zili çalınan çağrının zamanı (not yazılınca yeniden çalmasın)
+  const callStamp = (c) => toDate(c.createdAt)?.getTime() ?? 0;
 
   function startCalls() {
     unsubCalls = onSnapshot(query(collection(db, 'calls'), where('status', '==', 'open')), (snap) => {
@@ -191,11 +212,13 @@ function panel(main, startTab) {
           if ((ch.type === 'added' || ch.type === 'modified') && !ch.doc.metadata.hasPendingWrites) {
             const c = dataOf(ch.doc);
             if (!sees(stationOfName(c.name))) continue;
+            if (ch.type === 'modified' && rung.get(c.id) === callStamp(c)) continue;
             toast(h('span', {}, redBell(22, true), ` Personel çağrısı: ${c.name}${c.message ? ' — ' + c.message : ''}`), 'new', 8000);
             ring = true;
           }
         }
       }
+      allCalls.forEach((c) => rung.set(c.id, callStamp(c)));
       firstCalls = false;
       if (ring && soundOn()) bell();
       renderCalls();
@@ -811,6 +834,7 @@ function callsTab(box, P) {
       const detail = [
         c.qrName ? '📍 ' + c.qrName : null,
         c.message || null,
+        c.reply ? '💬 ' + c.reply : null,
         c.status === 'done' ? `${c.handledBy || 'Görevli'} ilgilendi${wait != null ? ' · ' + durText(wait) + ' içinde' : ''}` : null,
         st === 'stale' ? `${durText(minutesBetween(c.createdAt, new Date()))} bekliyor, cevapsız` : null
       ].filter(Boolean).join(' · ');

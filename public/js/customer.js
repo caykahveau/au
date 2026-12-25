@@ -168,6 +168,7 @@ function callModal(id) {
       info.replaceChildren();
       if (st === 'cancelled') wait = Math.max(0, CALL_COOLDOWN - age);
     }
+    if (call?.reply && (st === 'open' || st === 'done')) info.append(h('div', { class: 'staff-note' }, '💬 Görevli: ' + call.reply));
     cancelBtn.style.display = st === 'open' ? '' : 'none';
     sendBtn.disabled = wait > 0;
     const s = Math.ceil(wait / 1000);
@@ -678,8 +679,15 @@ export function startReadyWatcher() {
 
   // Personel çağrısı yanıtlanınca (açık → ilgilenildi) haber ver
   let prevCall = null;
+  let prevReply = null; // null: henüz ilk veri gelmedi
   const stopCall = onSnapshot(doc(db, 'calls', uid), (s) => {
     const st = s.exists() ? s.data().status : null;
+    const reply = (s.exists() && s.data().reply) || '';
+    if (prevReply !== null && reply && reply !== prevReply) {
+      toast(`💬 Görevli: ${reply}`, 'ok', 12000);
+      beep();
+    }
+    prevReply = reply;
     if (prevCall === 'open' && st === 'done') {
       toast(h('span', {}, redBell(22, true), ' Personel ilgileniyor'), 'ok', 7000);
       beep();

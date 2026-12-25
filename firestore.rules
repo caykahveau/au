@@ -167,7 +167,12 @@ service cloud.firestore {
         // yönetici / görevli: çağrıyı "ilgilenildi" yapar
         || ((isAdmin() || isStaff())
           && request.resource.data.status == 'done'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt', 'handledBy']));
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt', 'handledBy']))
+        // yönetici / görevli: açık çağrıya not yazar
+        || ((isAdmin() || isStaff())
+          && resource.data.status == 'open'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply'])
+          && request.resource.data.reply is string && request.resource.data.reply.size() <= 200);
 
       allow delete: if isAdmin();
     }
@@ -197,6 +202,11 @@ service cloud.firestore {
           && resource.data.status == 'open'
           && request.resource.data.status == 'done'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt', 'handledBy']))
+        // yönetici / görevli: açık çağrıya not yazar
+        || ((isAdmin() || isStaff())
+          && resource.data.status == 'open'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply'])
+          && request.resource.data.reply is string && request.resource.data.reply.size() <= 200)
         // çağıran: açık çağrısını iptal eder
         || (signedIn() && resource.data.ownerUid == request.auth.uid
           && resource.data.status == 'open'

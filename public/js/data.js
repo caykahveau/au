@@ -159,6 +159,15 @@ export function closedText(o) {
   return `${what}: ${o.statusBy || 'bilinmiyor'}${at ? ' · ' + at.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : ''}`;
 }
 
+// Yönetici / görevli: çağrıya yazılı cevap ('' cevabı kaldırır). Çağrı açık kalır.
+export function setCallReply(callId, text, logId) {
+  const patch = { reply: String(text || '').trim().slice(0, 200) };
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'calls', callId), patch);
+  if (logId) batch.update(doc(db, 'callLog', logId), patch);
+  return batch.commit();
+}
+
 // Sipariş sahibi: yalnızca "yeni" siparişini iptal edebilir (güvenlik kuralıyla da zorunlu).
 export function cancelOwnOrder(orderId) {
   return setOrderStatus(orderId, 'cancelled', 'Siparişi veren');
