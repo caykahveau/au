@@ -1,6 +1,6 @@
 // Ortak veri yardımcıları: durumlar, varsayılan menü, sipariş oluşturma / güncelleme.
 import {
-  auth, db, collection, doc, runTransaction, serverTimestamp, updateDoc, setDoc, writeBatch, getDoc
+  auth, db, collection, doc, runTransaction, serverTimestamp, updateDoc, setDoc, writeBatch, getDoc, deleteDoc
 } from './firebase.js';
 import { dayKey } from './util.js';
 
@@ -65,7 +65,7 @@ export const DEFAULT_DRINKS = [
 ];
 
 // Sipariş oluştur: günlük sayaçla artan sipariş numarası (işlem içinde).
-export async function placeOrder({ identity, items, note }) {
+export async function placeOrder({ identity, items, note, voice }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Oturum açılamadı');
   const key = dayKey();
@@ -87,17 +87,23 @@ export async function placeOrder({ identity, items, note }) {
       note: note || '',
       status: 'new',
       createdAt: serverTimestamp(),
-      times: {}
+      times: {},
+      ...(voice ? { voice: voice.seconds } : {})
     });
+    if (voice) tx.set(doc(db, 'orderAudio', orderRef.id), { ownerUid: user.uid, data: voice.data, createdAt: serverTimestamp() });
   });
   return { id: orderRef.id, number };
 }
 
-export function setOrderStatus(orderId, status) {
-  return updateDoc(doc(db, 'orders', orderId), {
+export async function setOrderStatus(orderId, status, voice) {
+  await updateDoc(doc(db, 'orders', orderId), {
     status,
     ['times.' + status]: serverTimestamp()
   });
+  // Sesli mesaj: sipariş kapanınca kayıt silinir
+  if (voice && (status === 'delivered' || status === 'cancelled')) {
+    deleteDoc(doc(db, 'orderAudio', orderId)).catch((e) => console.warn(e));
+  }
 }
 
 // ---------- Personel çağrısı ----------
@@ -144,8 +150,8 @@ export function answerCall(callId, by, logId) {
 }
 
 // Sipariş sahibi: yalnızca "yeni" siparişini iptal edebilir (güvenlik kuralıyla da zorunlu).
-export function cancelOwnOrder(orderId) {
-  return setOrderStatus(orderId, 'cancelled');
+export function cancelOwnOrder(orderId, voice) {
+  return setOrderStatus(orderId, 'cancelled', voice);
 }
 
 // ---------- Stokta yok: "Gelince haber ver" ----------

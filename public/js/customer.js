@@ -6,6 +6,8 @@ import {
 } from './firebase.js';
 import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone, DEFAULT_CALL_PHRASES } from './data.js';
 import * as store from './store.js';
+import { itemsText } from './stats.js';
+import { voiceSupported, voiceMessageModal } from './voice-msg.js';
 import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
@@ -233,6 +235,8 @@ export function orderView(main, _args, ctx) {
   const strips = h('div', { class: 'strips' });
   const isOpen = () => settings.orderingOpen !== false;
 
+  const voiceBtn = h('button', { class: 'btn big alt', type: 'button', style: { marginBottom: '10px' }, onclick: () => voiceMessageModal(id) }, '🎤 Sesli mesaj gönder');
+
   // Sabit kullanıcının fotoğrafı yönetici panelinden değişebilir; canlı izlenir.
   const avatarSlot = h('span', { style: { display: 'inline-flex' } }, avatar(id.name, '', 48));
   const unsubPhoto = id.type === 'user' && id.userId
@@ -247,7 +251,7 @@ export function orderView(main, _args, ctx) {
       h('div', { class: 'hello' },
         avatarSlot,
         h('div', {}, h('div', { class: 'muted' }, 'Merhaba,'), h('div', { class: 'hello-name' }, id.name)))),
-    banner, strips, h('div', { class: 'daynote' }, fmtDay(dayKey())), chips, grid
+    banner, strips, h('div', { class: 'daynote' }, fmtDay(dayKey())), voiceBtn, chips, grid
   );
   document.body.append(bar);
 
@@ -279,10 +283,11 @@ export function orderView(main, _args, ctx) {
   function renderStrips(open) {
     strips.replaceChildren(...open.slice(0, 3).map((o) => h('a', { class: `status-strip s-${o.status}`, href: '#/my' },
       h('b', {}, `#${o.number} · ${CUSTOMER_LABEL[o.status]}`),
-      h('span', {}, (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')))));
+      h('span', {}, o.voice ? itemsText(o) : (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')))));
   }
 
   function renderBanner() {
+    voiceBtn.hidden = !voiceSupported() || !isOpen();
     banner.replaceChildren(isOpen() ? '' : h('div', { class: 'alert warn' }, '⛔ Şu anda sipariş alınmıyor.'));
   }
 
@@ -541,7 +546,7 @@ export function doneView(main, [orderId], ctx) {
     if (!waNo || !lastO) { wa.replaceChildren(); return; }
     const o = lastO;
     const txt = `Merhaba, #${o.number} numaralı siparişim (${o.name}): ` +
-      o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ') +
+      (o.voice ? 'sesli mesaj (uygulamadan dinleyebilirsiniz)' : o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ')) +
       (o.note ? `. Not: ${o.note}` : '');
     const a = h('a', { class: 'btn big wa', target: '_blank', rel: 'noopener',
       href: `https://wa.me/${waNo}?text=${encodeURIComponent(txt)}` });
@@ -569,6 +574,7 @@ export function doneView(main, [orderId], ctx) {
       h('div', { class: 'guest-name' }, o.name),
       h('div', {}, h('span', { class: `status s-${o.status}` }, CUSTOMER_LABEL[o.status])),
       h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'Sipariş no: #' + o.number),
+      o.voice ? h('div', { style: { marginTop: '12px' } }, itemsText(o)) : null,
       h('ul', { class: 'items', style: { textAlign: 'left', maxWidth: '320px', margin: '16px auto 0' } },
         o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name, i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))));
   }, errToast);
@@ -595,13 +601,14 @@ export function myOrdersView(main, _args, ctx) {
       h('span', { class: 'order-time' }, `${o.dayKey.split('-').reverse().join('.')} ${fmtTime(o.createdAt)}`)),
     h('ul', { class: 'items' }, o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name,
       i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
+    o.voice ? h('div', {}, itemsText(o)) : null,
     o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
     o.status === 'new'
       ? h('div', { class: 'actions' }, h('button', {
           class: 'btn sm danger',
           onclick: async () => {
             if (!confirm('Siparişi iptal etmek istiyor musunuz?')) return;
-            try { await cancelOwnOrder(o.id); toast('Sipariş iptal edildi', 'ok'); } catch (e) {
+            try { await cancelOwnOrder(o.id, o.voice); toast('Sipariş iptal edildi', 'ok'); } catch (e) {
               toast('İptal edilemedi. Sipariş hazırlanmaya başlamış olabilir.', 'err', 5000);
             }
           }

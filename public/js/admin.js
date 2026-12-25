@@ -13,6 +13,7 @@ import {
   STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, answerCall, prettyPhone, normalizePhone, DEFAULT_CALL_PHRASES, DEFAULT_STATIONS
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
+import { voicePlayer, removeAudio } from './voice-msg.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 import { lunchTab } from './lunch.js';
 
@@ -389,6 +390,7 @@ function ordersTab(box, P) {
         orders.slice(i, i + 400).forEach((o) => batch.delete(doc(db, 'orders', o.id)));
         await batch.commit();
       }
+      orders.filter((o) => o.voice).forEach((o) => removeAudio(o.id));
       // Sipariş numarası yeniden 1'den başlasın
       try { await deleteDoc(doc(db, 'counters', date)); } catch (e) { console.warn(e); }
       toast(`${n} sipariş silindi`, 'ok');
@@ -448,7 +450,7 @@ function ordersTab(box, P) {
     const prep = minutesBetween(o.createdAt, o.times?.ready);
     const waiting = OPEN_STATUSES.includes(o.status) ? minutesBetween(o.createdAt, new Date()) : null;
     const go = (st) => async () => {
-      try { await setOrderStatus(o.id, st); } catch (e) { errToast(e); }
+      try { await setOrderStatus(o.id, st, o.voice); } catch (e) { errToast(e); }
     };
     const late = (o.status === 'new' || o.status === 'preparing') && waiting != null && waiting >= 10;
     return h('article', { class: `order s-${o.status}` + (fresh.has(o.id) ? ' fresh' : '') + (late ? ' late' : '') + (o.status === 'new' ? ' alert-new' : '') },
@@ -461,6 +463,7 @@ function ordersTab(box, P) {
         h('span', { class: 'order-time' }, fmtTime(o.createdAt))),
       h('ul', { class: 'items' }, (o.items || []).map((i) => h('li', {}, h('b', {}, `${i.qty} ×`), ' ', i.name,
         i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
+      o.voice ? voicePlayer(o) : null,
       o.note ? h('div', { class: 'note' }, '📝 ' + o.note) : null,
       h('div', { class: 'meta' },
         h('span', { class: `status s-${o.status}` }, STATUS[o.status].label),
@@ -483,7 +486,7 @@ function ordersTab(box, P) {
           class: 'mini danger', title: 'Kalıcı olarak sil',
           onclick: async () => {
             if (!confirm(`#${o.number} numaralı sipariş (${o.name}) KALICI olarak silinsin mi?\nBu işlem geri alınamaz.`)) return;
-            try { await deleteDoc(doc(db, 'orders', o.id)); toast('Sipariş silindi', 'ok'); } catch (e) { errToast(e); }
+            try { await deleteDoc(doc(db, 'orders', o.id)); if (o.voice) removeAudio(o.id); toast('Sipariş silindi', 'ok'); } catch (e) { errToast(e); }
           }
         }, '🗑 Sil') : null));
   }
@@ -1230,6 +1233,7 @@ function settingsTab(box, P) {
           const batch = writeBatch(db);
           open.forEach((o) => batch.update(doc(db, 'orders', o.id), { status: 'delivered', 'times.delivered': serverTimestamp() }));
           await batch.commit();
+          open.filter((o) => o.voice).forEach((o) => removeAudio(o.id));
           toast('Gün sonu tamamlandı', 'ok');
         } catch (e) { errToast(e); }
       } }, 'Açık siparişleri kapat')),

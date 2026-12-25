@@ -40,7 +40,7 @@ service cloud.firestore {
     function validNewOrder() {
       let d = request.resource.data;
       return d.keys().hasOnly(['number', 'dayKey', 'customerType', 'userId', 'name', 'qrId', 'qrName',
-                               'ownerUid', 'items', 'note', 'status', 'createdAt', 'times'])
+                               'ownerUid', 'items', 'note', 'status', 'createdAt', 'times', 'voice'])
         && d.keys().hasAll(['number', 'dayKey', 'customerType', 'name', 'ownerUid', 'items', 'status', 'createdAt'])
         && d.ownerUid == request.auth.uid
         && d.status == 'new'
@@ -51,7 +51,11 @@ service cloud.firestore {
         && isMember()
         && d.userId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId
         && d.name is string && d.name.size() > 0 && d.name.size() <= 60
-        && d.items is list && d.items.size() > 0 && d.items.size() <= 30
+        && d.items is list
+        // sesli mesaj: içecek listesi boş, voice = saniye; normal sipariş: en az bir içecek
+        && (('voice' in d)
+              ? (d.voice is int && d.voice >= 1 && d.voice <= 15 && d.items.size() == 0)
+              : (d.items.size() > 0 && d.items.size() <= 30))
         && (!('note' in d) || (d.note is string && d.note.size() <= 300))
         && (!('times' in d) || (d.times is map && d.times.size() == 0));
     }
@@ -220,6 +224,25 @@ service cloud.firestore {
 
       allow update: if isAdmin();
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+    }
+
+    // ---------- Sesli mesaj kayıtları ----------
+    // Belge kimliği = sipariş kimliği; sipariş ile aynı işlemde yazılır.
+    match /orderAudio/{orderId} {
+      allow read: if isAdmin() || isStaff()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['ownerUid', 'data', 'createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.data is string && request.resource.data.data.size() <= 400000
+        && !exists(/databases/$(database)/documents/orders/$(orderId))
+        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.ownerUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.get('voice', 0) > 0;
+
+      allow delete: if isAdmin() || isStaff()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 
     // ---------- Siparişler ----------

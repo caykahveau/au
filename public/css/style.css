@@ -446,3 +446,8 @@ body.is-offline .sticky-head { top: calc(96px + env(safe-area-inset-top, 0px)); 
 .lunch-day.today .date-tile { background: var(--accent); color: #10233d; }
 .lunch-day.today .day-title strong { font-size: 1.25rem; }
 .lunch-day.today .day-title small, .lunch-day.today .chevron { color: #fff; opacity: .9; }
+
+/* Sesli mesaj */
+audio { width: 100%; }
+.voice-play { margin: 8px 0; }
+.voice-play .btn { width: 100%; }

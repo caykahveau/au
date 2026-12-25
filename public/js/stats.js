@@ -71,5 +71,6 @@ export function computeStats(orders) {
 
 // Siparişin içeriğini tek satır metne çevirir ("2 × Normal çay (1 şeker), ...")
 export function itemsText(o) {
+  if (o.voice) return `🎤 Sesli mesaj (${o.voice} sn)`;
   return (o.items || []).map((i) => `${i.qty} × ${i.name}${i.option ? ` (${i.option})` : ''}`).join(', ');
 }
