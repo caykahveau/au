@@ -136,14 +136,6 @@ label.field { display: grid; gap: 6px; font-weight: 600; font-size: .95rem; }
   flex: 1 0 auto; text-align: center; border: 0; background: transparent; color: var(--text);
   padding: 9px 16px; border-radius: 13px; font-weight: 700; cursor: pointer; min-height: 42px;
 }
-.chip-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.chip-row .chips { flex: 1; min-width: 0; }
-.chip-arrow { display: none; }
-@media (hover: hover) and (pointer: fine) {
-  .chip-arrow { display: block; flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--brand); color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
-  .chip-arrow:disabled { opacity: .3; cursor: default; }
-  .chip-arrow[hidden] { display: none; }
-}
 .chip.on { background: var(--brand); color: #fff; box-shadow: 0 2px 6px rgba(15,78,140,.4); }
 .chip .n { opacity: .75; font-weight: 600; margin-left: 4px; }
 
@@ -402,8 +394,7 @@ body.is-offline .sticky-head { top: calc(96px + env(safe-area-inset-top, 0px)); 
 
 /* Yönetici: uygulamayı açık tutan görevliler */
 .presence { margin: 6px 0; padding: 8px 12px; border-radius: 10px; background: #e7f6ee; color: #14532d; font-size: .9rem; font-weight: 600; }
-.presence.none { background: #dc2626; color: #fff; font-size: 1.5rem; font-weight: 900; line-height: 1.25; text-align: center; padding: 18px 14px; border: 3px solid #fecaca; animation: noStaffBlink 1s steps(2, jump-none) infinite; }
-@keyframes noStaffBlink { from { opacity: 1; } to { opacity: .25; } }
+.presence.none { background: #f1f5f4; color: #475569; font-weight: 500; }
 .presence-state { display: block; color: #64748b; }
 .presence-state.on { color: #15803d; font-weight: 700; }
 
@@ -423,35 +414,7 @@ body.is-offline .sticky-head { top: calc(96px + env(safe-area-inset-top, 0px)); 
 .home-logo { display: block; width: 128px; height: 128px; margin: 0 auto 8px; }
 .home-org { text-align: center; color: var(--brand); margin: 0 0 14px; }
 
-/* Öğle yemeği listesi */
-.lunch-day { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: 0 2px 8px rgba(16,35,61,.06); }
-.lunch-day summary { display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; list-style: none; }
-.lunch-day summary::-webkit-details-marker { display: none; }
-.lunch-day .date-tile { flex: none; width: 52px; height: 52px; border-radius: 14px; background: #e8f0fa; color: var(--brand); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
-.lunch-day .date-tile b { font-size: 1.3rem; }
-.lunch-day .date-tile small { font-size: .7rem; text-transform: uppercase; }
-.lunch-day .day-title { flex: 1; display: flex; flex-direction: column; }
-.lunch-day .day-title small { color: var(--muted); }
-.lunch-day .chevron { font-size: 1.3rem; color: var(--muted); transition: transform .2s; }
-.lunch-day[open] .chevron { transform: rotate(180deg); }
-.lunch-day ul { margin: 0; padding: 4px 14px; list-style: none; border-top: 1px solid var(--line); }
-.lunch-day li { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
-.lunch-day li + li { border-top: 1px dashed var(--line); }
-.lunch-day .dish-icon { flex: none; width: 46px; height: 46px; border-radius: 50%; background: #fdf3dc; display: grid; place-items: center; font-size: 25px; }
-.lunch-day .dish-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.lunch-day .kcal { flex: none; font-size: .75rem; color: var(--muted); background: var(--bg); border-radius: 99px; padding: 3px 9px; white-space: nowrap; }
-.lunch-day .lunch-total { text-align: right; padding: 9px 14px; background: #fdf3dc; font-weight: 700; }
-.lunch-day.today { border: 2px solid var(--brand); box-shadow: 0 6px 18px rgba(15,78,140,.22); }
-.lunch-day.today summary { background: linear-gradient(135deg, var(--brand), var(--brand-dark)); color: #fff; padding: 14px; }
-.lunch-day.today .date-tile { background: var(--accent); color: #10233d; }
-.lunch-day.today .day-title strong { font-size: 1.25rem; }
-.lunch-day.today .day-title small, .lunch-day.today .chevron { color: #fff; opacity: .9; }
-
-/* Sesli sipariş */
-audio { width: 100%; }
-.voice-play { margin: 8px 0; }
-.voice-play .btn { width: 100%; }
-
-/* Görevlinin kişiye yazdığı not */
-.staff-note { background: #e8f0fa; color: #10233d; border-left: 4px solid var(--brand); border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-weight: 600; overflow-wrap: anywhere; text-align: left; }
-.call-actions { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.order.call { border-left-color: var(--err); }
+.order.call.alert-new { background-color: #fee2e2; border-left-color: #dc2626; }
+.order.call.alert-new::after { border-color: #dc2626; }
+.order.call .status { background: #b91c1c; color: #fff; }
