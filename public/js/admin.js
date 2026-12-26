@@ -36,6 +36,8 @@ const presenceText = (p) => {
 };
 async function dropPresence() {
   try { if (session.user) await deleteDoc(doc(db, 'presence', session.user.uid)); } catch { /* yoksay */ }
+  // Kullanıcılar "son görülme"yi görebilsin diye silinmez, kapalı işaretlenir
+  try { if (session.user && session.isStaff) await updateDoc(doc(db, 'stationStatus', session.user.uid), { visible: false, lastSeen: serverTimestamp() }); } catch { /* yoksay */ }
 }
 const staffIcon = (g) => ic(g === 'female' ? 'staffF' : 'staff', 26);
 
@@ -107,6 +109,7 @@ function panel(main, startTab) {
     if (sig === stationSig) return;
     stationSig = sig;
     if (!stationReady) return;
+    beat();
     todayOrders = rawToday.filter(mineOrder);
     openCalls = rawCalls.filter(mineCall);
     renderTabs();
@@ -154,6 +157,10 @@ function panel(main, startTab) {
     if (!session.isStaff || !session.user) return;
     setDoc(doc(db, 'presence', session.user.uid), {
       name: session.staffName || 'Görevli', visible: document.visibilityState === 'visible', lastSeen: serverTimestamp()
+    }).catch(() => {});
+    if (!stationReady) return; // ocak bilgisi gelmeden yanlış ocak yazılmasın
+    setDoc(doc(db, 'stationStatus', session.user.uid), {
+      station: myStation, visible: document.visibilityState === 'visible', lastSeen: serverTimestamp()
     }).catch(() => {});
   };
   const unsubPresence = session.isAdmin
@@ -372,6 +379,7 @@ function panel(main, startTab) {
   stationLoaded.then(() => {
     if (dead) return;
     stationReady = true;
+    beat();
     startToday();
     startCalls();
   });
@@ -677,6 +685,7 @@ function menuTab(box) {
   const list = h('div');
   let drinks = [];
   let waitingBy = {}; // içecekId -> bekleyen kişi sayısı
+  let people = [];
   const head = h('div', { class: 'toolbar' },
     h('button', { class: 'btn', onclick: () => drinkForm(null, drinks) }, '+ Yeni içecek'));
   box.append(head, list);
@@ -702,7 +711,11 @@ function menuTab(box) {
       h('div', { class: 'ico' }, drinkArt(d, 44)),
       h('div', { class: 'txt' }, h('b', {}, d.name, out ? h('span', { class: 'stock-badge' }, 'Stokta yok') : null),
         h('span', { class: 'muted small' }, (d.optionChoices?.length ? `${d.optionLabel || 'Seçenek'}: ${d.optionChoices.join(', ')}` : 'Seçenek yok')),
-        waiting ? h('span', { class: 'muted small' }, ic('alert'), ` ${waiting} kişi haber bekliyor`) : null),
+        waiting ? h('span', { class: 'muted small' }, ic('alert'), ` ${waiting} kişi haber bekliyor`) : null,
+        h('button', {
+          class: 'who-sees' + (Array.isArray(d.visibleTo) ? ' some' : ''), type: 'button', title: 'Kimlerin menüsünde görünsün?',
+          onclick: () => visibilityForm(d, people)
+        }, ic('users'), Array.isArray(d.visibleTo) ? ` Görenler: ${d.visibleTo.filter((u) => people.some((p) => p.id === u)).length} kişi` : ' Görenler: Herkes')),
       h('button', {
         class: 'btn sm' + (out ? '' : ' ghost'), type: 'button', title: out ? 'Tekrar stokta' : 'Stokta yok olarak işaretle',
         onclick: async () => {
@@ -743,7 +756,37 @@ function menuTab(box) {
     snap.docs.forEach((x) => { const k = x.data().drinkId; waitingBy[k] = (waitingBy[k] || 0) + 1; });
     render();
   }, () => {});
-  return () => { unsub(); unsubWait(); };
+  const unsubPeople = onSnapshot(collection(db, 'users'), (snap) => { people = snap.docs.map(dataOf).filter((p) => !p.id.startsWith('yonetici-')); render(); }, errToast);
+  return () => { unsub(); unsubWait(); unsubPeople(); };
+}
+
+// İçeceğin hangi kişilerin menüsünde görüneceği (visibleTo yoksa herkes görür)
+function visibilityForm(d, people) {
+  if (!people.length) { toast('Kayıtlı kişi yok', 'err'); return; }
+  const sorted = [...people].sort((a, b) => String(a.name).localeCompare(String(b.name), 'tr'));
+  const boxes = sorted.map((p) => h('input', { type: 'checkbox', value: p.id, checked: !Array.isArray(d.visibleTo) || d.visibleTo.includes(p.id) }));
+  const count = h('b');
+  const upd = () => { count.textContent = `${boxes.filter((b) => b.checked).length} / ${boxes.length} kişi görecek`; };
+  const all = (on) => { boxes.forEach((b) => { b.checked = on; }); upd(); };
+  const save = h('button', { class: 'btn big', type: 'submit' }, 'Kaydet');
+  const close = modal(`${d.name}: kimler görsün?`, h('form', { class: 'stack', onsubmit: async (e) => {
+    e.preventDefault();
+    const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
+    save.disabled = true;
+    try {
+      // Herkes işaretliyse kısıtlama kaldırılır; sonradan eklenen kişiler de görür
+      await updateDoc(doc(db, 'drinks', d.id), { visibleTo: chosen.length === boxes.length ? deleteField() : chosen });
+      close(); toast('Kaydedildi', 'ok');
+    } catch (err) { save.disabled = false; errToast(err); }
+  } },
+    h('div', { class: 'row', style: { gap: '8px' } },
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => all(true) }, 'Tümünü seç'),
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => all(false) }, 'Tümünü kaldır')),
+    h('div', { class: 'pick-list', onchange: upd }, sorted.map((p, i) => h('label', { class: 'pick' }, boxes[i], h('span', {}, p.name)))),
+    count,
+    h('p', { class: 'muted small', style: { margin: 0 } }, 'Kısıtlı bir içeceği sonradan eklenen kişiler görmez; buradan ayrıca işaretleyin.'),
+    save));
+  upd();
 }
 
 function drinkForm(d, all) {

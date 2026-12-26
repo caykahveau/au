@@ -12,6 +12,7 @@ import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
+import { stationStatus } from './station-status.js';
 import { voiceSupported, voiceMessageModal } from './voice-msg.js';
 import { itemsText } from './stats.js';
 
@@ -96,6 +97,7 @@ function accountSettings(id) {
   lockSupported().then((ok) => { if (ok) paintLock(); });
 
   modal('Ayarlar', h('div', { class: 'stack' },
+    stationStatus(id.userId).el,
     h('b', {}, ic('glass'), ' Çay ocağım'),
     h('p', { class: 'muted small', style: { margin: 0 } }, 'Sipariş ve çağrılarınız seçtiğiniz ocağa gider. Değişiklik yeni siparişlerden itibaren geçerlidir.'),
     select,
@@ -305,6 +307,11 @@ export function orderView(main, _args, ctx) {
   const strips = h('div', { class: 'strips' });
   const isOpen = () => settings.orderingOpen !== false;
 
+  const status = stationStatus(id.userId, () => fit());
+
+  // Yönetici bir içeceği yalnızca seçtiği kişilere gösterebilir (yöneticinin kendisi hepsini görür)
+  const canSee = (d) => session.isAdmin || !Array.isArray(d.visibleTo) || d.visibleTo.includes(id.userId);
+
   // Sabit kullanıcının fotoğrafı yönetici panelinden değişebilir; canlı izlenir.
   const avatarSlot = h('span', { style: { display: 'inline-flex' } }, avatar(id.name, '', 32));
   const unsubPhoto = id.type === 'user' && id.userId
@@ -316,7 +323,7 @@ export function orderView(main, _args, ctx) {
 
   main.append(
     h('div', { class: 'menu-head' }, avatarSlot, h('b', {}, id.name), h('span', { class: 'muted' }, fmtDay(dayKey()))),
-    banner, strips, chips, grid
+    status.el, banner, strips, chips, grid
   );
   document.body.classList.add('fit-menu');
   // Kategori sekmeleri kaydırınca üst çubuğun hemen altında sabit kalır
@@ -534,7 +541,11 @@ export function orderView(main, _args, ctx) {
   }
 
   const unsubDrinks = onSnapshot(collection(db, 'drinks'), (snap) => {
-    drinks = snap.docs.map(dataOf);
+    const every = snap.docs.map(dataOf);
+    drinks = every.filter(canSee);
+    // Sepette kalmış, artık bu kişiye gösterilmeyen içecekler çıkarılır
+    const hidden = new Set(every.filter((d) => !canSee(d)).map((d) => d.id));
+    cart.all().filter((l) => hidden.has(l.drinkId)).forEach((l) => cart.setQty(l.key, 0));
     loaded = true;
     renderChips(); refresh();
   }, errToast);
@@ -573,7 +584,7 @@ export function orderView(main, _args, ctx) {
   document.addEventListener('click', onLeaveClick, true);
 
   renderChips(); renderBanner(); refresh();
-  return () => { if (closeConfirm) closeConfirm(); document.removeEventListener('click', onLeaveClick, true); unsubDrinks(); unsubSettings(); unsubPhoto(); unsubLast(); unsubAlerts(); bar.remove(); window.removeEventListener('resize', fit); document.body.classList.remove('fit-menu'); };
+  return () => { if (closeConfirm) closeConfirm(); document.removeEventListener('click', onLeaveClick, true); unsubDrinks(); unsubSettings(); unsubPhoto(); unsubLast(); unsubAlerts(); status.stop(); bar.remove(); window.removeEventListener('resize', fit); document.body.classList.remove('fit-menu'); };
 }
 
 // ============================================================

@@ -119,6 +119,16 @@ service cloud.firestore {
         && request.resource.data.get('station', '') is string
         && request.resource.data.get('station', '').size() <= 40;
     }
+    // Kullanıcıların "görevli açık mı" bilgisi (ad içermez)
+    match /stationStatus/{uid} {
+      allow read: if isAllowed();
+      allow create, update: if isStaff() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['station', 'visible', 'lastSeen'])
+        && request.resource.data.station is string && request.resource.data.station.size() <= 60
+        && request.resource.data.visible is bool
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if isAdmin();
+    }
     match /drinks/{id} {
       allow read: if isAllowed();
       allow write: if isAdmin();
