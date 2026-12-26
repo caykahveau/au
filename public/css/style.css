@@ -518,3 +518,7 @@ body:has(.bottom-nav) main { padding-bottom: 4px; }
 /* Sürüm notları (yönetici) */
 .release summary { cursor: pointer; padding: 4px 0; }
 .release ul { margin: 6px 0; padding-left: 20px; font-size: .9rem; display: grid; gap: 4px; }
+
+/* Sürüm bilgisi: yönetici dokununca notlar açılır */
+.app-version { background: none; border: 0; padding: 2px 8px; font: inherit; color: inherit; cursor: default; }
+.app-footer.admin .app-version { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }

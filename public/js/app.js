@@ -1,9 +1,9 @@
 // Uygulama kabuğu ve yönlendirici (hash tabanlı).
-import { h, unlockAudio, toast } from './util.js';
+import { h, unlockAudio, toast, modal } from './util.js';
 import { configured, whenReady, onSession, session, auth, signOut } from './firebase.js';
 import { loginView } from './login.js';
 import { lockView, needsUnlock } from './lock.js';
-import { APP_VERSION, APP_DATE, APP_CREDIT } from './version.js';
+import { APP_VERSION, APP_DATE, APP_TIME, APP_CREDIT } from './version.js';
 import { ic } from './icons.js';
 
 const app = document.getElementById('app');
@@ -13,7 +13,13 @@ const topbar = h('header', { class: 'topbar' }, back, title);
 const main = h('main', {});
 const offlineBar = h('div', { class: 'offline hidden', role: 'status' }, ic('warn'), ' Bağlantı yok, siparişler gecikebilir');
 const footer = h('footer', { class: 'app-footer' },
-  h('div', {}, `Sürüm ${APP_VERSION} · ${APP_DATE}`),
+  h('button', { class: 'app-version', type: 'button', onclick: async () => {
+    if (!session.isAdmin) return; // sürüm notlarını yalnızca yönetici açar
+    try {
+      const { releaseList } = await import('./release-notes.js');
+      modal('Sürüm notları', h('div', {}, releaseList()));
+    } catch (e) { console.error(e); toast('Sürüm notları açılamadı', 'err'); }
+  } }, `Sürüm ${APP_VERSION} · ${APP_DATE} ${APP_TIME}`),
   h('div', { class: 'credit' }, APP_CREDIT));
 app.append(topbar, offlineBar, main, footer);
 
@@ -131,6 +137,7 @@ function restartReadyWatcher() {
   }
 }
 onSession((s) => {
+  footer.classList.toggle('admin', !!s.isAdmin);
   const sig = `${s.user ? s.user.uid : ''}|${s.isAdmin}|${s.isStaff}|${s.denied}`;
   if (sig !== lastSig) {
     const first = lastSig === '';

@@ -1,7 +1,12 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
+import { h } from './util.js';
 export const RELEASE_NOTES = [
-  ['2.10.1', '26.12.2026', ['Sürüm bilgisi ana ekranda kaydırmadan görünüyor.']],
-  ['2.10.0', '26.12.2026', [
+  ['2.11.0', '26.12.2026 11:51', [
+    'Yönetici, sayfanın altındaki sürüm bilgisine dokunarak sürüm notlarını açabiliyor.',
+    'Sürüm bilgisi ve notlarda saat de gösteriliyor.'
+  ]],
+  ['2.10.1', '26.12.2026 11:43', ['Sürüm bilgisi ana ekranda kaydırmadan görünüyor.']],
+  ['2.10.0', '26.12.2026 11:36', [
     'Ana ekran tek sayfaya sığacak şekilde düzenlendi.',
     'Öğle yemeği, Siparişlerim ve Yönetici paneli alt menüye alındı.',
     'Ayarlar ve Çıkış düğmeleri ismin yanında ikon olarak gösteriliyor.',
@@ -9,20 +14,25 @@ export const RELEASE_NOTES = [
     'Sipariş ve çağrılar, verildiği andaki çay ocağında kalıyor.',
     'Yönetici paneline sürüm notları eklendi.'
   ]],
-  ['2.9.1', '25.12.2026', ['Dar ekranda Menü ve Görevliler listelerindeki kesilme düzeltildi.']],
-  ['2.9.0', '25.12.2026', [
+  ['2.9.1', '25.12.2026 23:05', ['Dar ekranda Menü ve Görevliler listelerindeki kesilme düzeltildi.']],
+  ['2.9.0', '25.12.2026 22:50', [
     'Her çay ocağı için ayrı "açık görevli yok" uyarısı.',
     'Siparişi iptal eden ya da teslim eden kişi gösteriliyor.',
     'Çağrı cümleleri ve çay ocakları Ayarlar sekmesinden düzenlenebiliyor.',
     'Bilgisayarda çağrı cümleleri oklarla kaydırılıyor.'
   ]],
-  ['2.8.6', '25.12.2026', ['Görevli, siparişe not yazarak geri bildirim verebiliyor.']],
-  ['2.8.5', '25.12.2026', ['Sesli sipariş yeniden ses kaydı gönderme olarak çalışıyor.']],
-  ['2.8.4', '25.12.2026', [
+  ['2.8.6', '25.12.2026 22:47', ['Görevli, siparişe not yazarak geri bildirim verebiliyor.']],
+  ['2.8.5', '25.12.2026 22:42', ['Sesli sipariş yeniden ses kaydı gönderme olarak çalışıyor.']],
+  ['2.8.4', '25.12.2026 22:36', [
     'Emojiler yerine yeni çizgi ikonlar.',
     'Görevli yalnızca kendi çay ocağının sipariş ve çağrılarını görüyor.',
     'Öğle yemeği listesi geri eklendi; görevliler de görebiliyor.'
   ]],
-  ['2.8.3', '25.12.2026', ['Yönetici, kullanıcı ekranlarını kullanıp sipariş verebiliyor.']],
-  ['2.8.2', '25.12.2026', ['Kişi ve görevli için çay ocağı seçimi.']]
+  ['2.8.3', '25.12.2026 13:36', ['Yönetici, kullanıcı ekranlarını kullanıp sipariş verebiliyor.']],
+  ['2.8.2', '25.12.2026 12:41', ['Kişi ve görevli için çay ocağı seçimi.']]
 ];
+
+// Açılır kapanır sürüm listesi (Ayarlar sekmesi ve alt bilgi penceresi aynı görünümü kullanır)
+export const releaseList = () => RELEASE_NOTES.map(([version, date, items], i) => h('details', { class: 'release', open: i === 0 },
+  h('summary', {}, h('b', {}, `Sürüm ${version}`), ` · ${date}`),
+  h('ul', {}, items.map((t) => h('li', {}, t)))));

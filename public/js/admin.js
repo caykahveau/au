@@ -15,7 +15,7 @@ import {
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 import { ic } from './icons.js';
-import { RELEASE_NOTES } from './release-notes.js';
+import { releaseList } from './release-notes.js';
 import { lunchTab, lunchView } from './lunch.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
 
@@ -1387,9 +1387,7 @@ function settingsTab(box, P) {
     h('div', { class: 'card stack' },
       h('b', {}, ic('list'), ' Sürüm notları'),
       h('p', { class: 'muted small', style: { margin: 0 } }, 'Bu bölümü yalnızca yönetici görür.'),
-      RELEASE_NOTES.map(([version, date, items], i) => h('details', { class: 'release', open: i === 0 },
-        h('summary', {}, h('b', {}, `Sürüm ${version}`), ` · ${date}`),
-        h('ul', {}, items.map((t) => h('li', {}, t)))))),
+      releaseList()),
     h('div', { class: 'card stack' },
       h('b', {}, ic('user'), ' Oturum'),
       h('div', { class: 'muted small' }, session.user && session.user.email ? session.user.email : ''),
