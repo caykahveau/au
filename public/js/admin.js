@@ -265,6 +265,7 @@ function panel(main, startTab) {
       class: 'tab' + (k === 'alerts' ? ' tab-red' : '') + (k === current ? ' on' : ''),
       onclick: () => switchTab(k)
     }, ic(icn), ' ' + label, k === 'orders' && n > 0 ? h('span', { class: 'cnt' }, n) : null)),
+      h('button', { class: 'tab', onclick: () => { location.hash = '#/chat'; } }, ic('chat'), ' Sohbet'),
       ...(session.isAdmin ? [] : [
         h('span', { class: 'muted', style: { alignSelf: 'center', padding: '0 10px', whiteSpace: 'nowrap' } },
           staffIcon(session.staffGender), ` ${session.staffName}`),

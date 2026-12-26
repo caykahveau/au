@@ -11,6 +11,7 @@ import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
 import { ic } from './icons.js';
+import { watchUnread } from './chat.js';
 import { voiceSupported, voiceMessageModal } from './voice-msg.js';
 import { itemsText } from './stats.js';
 
@@ -126,6 +127,8 @@ export function homeView(main, _args, ctx) {
         h('small', {}, cart.all().map((l) => `${l.qty} ${l.name}`).join(', ') + ' · Siparişi tamamla →'))
     : null;
 
+  const chatLink = h('a', { href: '#/chat' }, ic('chat', 26), h('span', {}, 'Sohbet'));
+  const unsubUnread = watchUnread(chatLink);
   main.append(
     h('div', { class: 'home-head' },
       h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
@@ -145,15 +148,17 @@ export function homeView(main, _args, ctx) {
         h('span', { class: 'ico call' }, ic('bell', 34)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin')))),
     h('nav', { class: 'bottom-nav', 'aria-label': 'Alt menü' },
       h('a', { href: '#/lunch' }, ic('lunch', 26), h('span', {}, 'Öğle yemeği')),
+      chatLink,
       h('a', { href: '#/my' }, ic('list', 26), h('span', {}, 'Siparişlerim')),
       session.isAdmin ? h('a', { href: '#/admin' }, ic('chart', 26), h('span', {}, 'Yönetici paneli')) : null)
   );
 
-  return onSnapshot(doc(db, 'settings', 'app'), (s) => {
+  const unsubApp = onSnapshot(doc(db, 'settings', 'app'), (s) => {
     const d = s.data() || {};
     orderingOpen = d.orderingOpen !== false;
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.') : '');
   }, () => {});
+  return () => { unsubApp(); unsubUnread(); };
 }
 
 // ============================================================

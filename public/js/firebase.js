@@ -11,7 +11,7 @@ import { setIdentity, clearIdentity } from './store.js';
 export { signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 export {
   collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, where, orderBy, serverTimestamp, runTransaction, writeBatch, deleteField
+  onSnapshot, query, where, orderBy, limit, serverTimestamp, runTransaction, writeBatch, deleteField
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 export { ADMIN_EMAIL };

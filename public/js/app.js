@@ -71,6 +71,7 @@ function errorScreen(e) {
 // ---------- Rotalar (görünümler gerektiğinde yüklenir) ----------
 const routes = [
   [/^#?\/?$/, () => import('./customer.js').then((m) => m.homeView)],
+  [/^#\/chat$/, () => import('./chat.js').then((m) => m.chatView)],
   [/^#\/lunch$/, () => import('./lunch.js').then((m) => m.lunchView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],
   [/^#\/cart$/, () => import('./customer.js').then((m) => m.cartView)],
@@ -106,7 +107,7 @@ async function render() {
     return;
   }
   // Yönetici ve görevli doğrudan panele gider
-  if (!session.member && !hash.startsWith('#/admin')) { location.replace('#/admin'); return; }
+  if (!session.member && !hash.startsWith('#/admin') && hash !== '#/chat') { location.replace('#/admin'); return; }
   let loader = null, args = [];
   for (const [re, load] of routes) {
     const m = hash.match(re);

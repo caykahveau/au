@@ -248,6 +248,54 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
     }
 
+    // ---------- Sohbet (tek ortak oda) ----------
+    // "name" kişinin seçtiği görünen ad, "real" ise kayıtlı adıdır (başkasının adıyla yazılamasın diye doğrulanır).
+    function realName() {
+      return isAdmin()
+        || (isStaff() && request.resource.data.real == get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.name)
+        || (isMember() && request.resource.data.real == get(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId)).data.name);
+    }
+
+    match /chat/{id} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'real', 'text', 'createdAt', 'file'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && (request.resource.data.text.size() > 0 || 'file' in request.resource.data)
+        && (!('file' in request.resource.data)
+            || (request.resource.data.file.keys().hasOnly(['name', 'type', 'size', 'thumb'])
+                && request.resource.data.file.name is string && request.resource.data.file.name.size() <= 100
+                && request.resource.data.file.get('thumb', '') is string && request.resource.data.file.get('thumb', '').size() <= 100000))
+        && realName();
+      // Başkasının mesajında yalnızca kendi emoji tepkisi eklenip kaldırılabilir
+      allow update: if isAllowed()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.reactions.get(request.auth.uid, '👍') in ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+      allow delete: if isAdmin() || (isAllowed() && resource.data.uid == request.auth.uid);
+    }
+
+    match /chatFiles/{id} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data.keys().hasOnly(['uid', 'data', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() <= 950000
+        && !exists(/databases/$(database)/documents/chat/$(id))
+        && getAfter(/databases/$(database)/documents/chat/$(id)).data.uid == request.auth.uid;
+      allow delete: if isAdmin() || (isAllowed() && resource.data.uid == request.auth.uid);
+    }
+
+    match /chatNames/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if isAllowed() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40;
+    }
+
     // ---------- Sesli mesaj kayıtları ----------
     // Belge kimliği = sipariş kimliği; sipariş ile aynı işlemde yazılır.
     match /orderAudio/{orderId} {
