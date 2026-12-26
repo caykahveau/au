@@ -1,7 +1,7 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
-  ['2.12.0', '26.12.2026 21:24', [
+  ['2.12.0', '26.12.2026 21:28', [
     'Yeni: Sohbet bölümü. Herkes tek ortak odada yazışabiliyor; mesajlara emoji ile tepki verilebiliyor.',
     'Sohbete fotoğraf ve dosya (en fazla 650 KB) eklenebiliyor, sesle yazılabiliyor, görünen ad değiştirilebiliyor.',
     'Sipariş menüsü, kaydırmaya gerek kalmadan tek ekrana sığacak şekilde küçültüldü.',
@@ -14,7 +14,8 @@ export const RELEASE_NOTES = [
     'Sohbet düğmesinde okunmamış mesaj sayısı balon içinde gösteriliyor.',
     'Okunmamış mesaj sayısı, sipariş gibi diğer ekranlarda da üst çubuktaki sohbet düğmesinde görünüyor.',
     'Yönetici her içeceğin hangi kişilerin menüsünde görüneceğini seçebiliyor.',
-    'Sipariş ekranında ve Ayarlar bölümünde çay ocağı görevlisinin açık/kapalı durumu ve son görülme zamanı gösteriliyor.'
+    'Sipariş ekranında ve Ayarlar bölümünde çay ocağı görevlisinin açık/kapalı durumu ve son görülme zamanı gösteriliyor.',
+    'Görevli durumu renkleri: açık yeşil, kapalı kırmızı.'
   ]],
   ['2.11.0', '26.12.2026 11:51', [
     'Yönetici, sayfanın altındaki sürüm bilgisine dokunarak sürüm notlarını açabiliyor.',
