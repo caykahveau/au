@@ -33,7 +33,7 @@ export const db = configured ? getFirestore(app) : null;
 
 // Oturum durumu: herkes kullanıcı adı + şifre ile giriş yapar. Kişi /members/{uid}, yönetici /admins/{uid},
 // görevli ise /staff/{uid} (active: true) kaydı ile doğrulanır.
-export const session = { user: null, isAdmin: false, isStaff: false, staffName: '', staffGender: '', member: null, denied: 0, error: null, ready: false };
+export const session = { user: null, isAdmin: false, isStaff: false, staffName: '', staffGender: '', isPress: false, pressName: '', member: null, denied: 0, error: null, ready: false };
 
 // Yönetici oturumunu kapatmadan yeni görevli hesabı açar (ikinci, geçici Firebase app örneği).
 // Yalnızca Auth kullanıcısını oluşturur ve UID döndürür; /staff/{uid} belgesini çağıran yazar.
@@ -109,6 +109,8 @@ if (configured) {
     session.isStaff = false;
     session.staffName = '';
     session.staffGender = '';
+    session.isPress = false;
+    session.pressName = '';
     session.member = null;
     if (!u) {
       clearIdentity();
@@ -120,13 +122,20 @@ if (configured) {
           session.isStaff = st.exists() && st.data().active === true;
           if (session.isStaff) { session.staffName = st.data().name || ''; session.staffGender = st.data().gender || ''; }
         }
+        if (!session.isAdmin && !session.isStaff) {
+          try {
+            const pr = await getDoc(doc(db, 'press', u.uid));
+            session.isPress = pr.exists() && pr.data().active === true;
+            if (session.isPress) session.pressName = pr.data().name || '';
+          } catch (e) { console.warn('Basın görevlisi kaydı okunamadı', e); }
+        }
         if (session.isAdmin) {
           try {
             session.member = await adminPerson(u.uid);
             setIdentity({ type: 'user', ...session.member });
           } catch (e) { console.warn('Yönetici kişi kaydı açılamadı', e); } // panel yine çalışır
         }
-        if (!session.isAdmin && !session.isStaff) {
+        if (!session.isAdmin && !session.isStaff && !session.isPress) {
           const m = await getDoc(doc(db, 'members', u.uid));
           const person = m.exists() ? await getDoc(doc(db, 'users', m.data().userId)) : null;
           if (person && person.exists()) {

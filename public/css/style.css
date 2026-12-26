@@ -629,3 +629,23 @@ body.tight .app-footer { padding-top: 2px; font-size: .7rem; }
 .pick input { width: 22px; height: 22px; flex: none; }
 .who-sees { display: block; width: fit-content; justify-self: start; align-self: flex-start; margin-top: 4px; border: 1px solid var(--line); background: none; color: var(--brand); border-radius: 999px; padding: 5px 10px; font-size: .8rem; font-weight: 700; cursor: pointer; }
 .who-sees.some { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* ---------- Basın görevlisi ---------- */
+.tile[hidden] { display: none; }
+.press-kinds, .press-contact { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.press-kind { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; border: 2px solid var(--line); border-radius: var(--radius); background: var(--card); font-weight: 800; color: var(--brand); cursor: pointer; }
+.press-kind.on, .press-officer.on { border-color: var(--brand); background: #e8f0fb; }
+.press-officer { text-align: left; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); font-weight: 700; cursor: pointer; }
+.press-phone { font-size: 1.1rem; font-weight: 700; margin-top: 2px; }
+.press-contact .btn { justify-content: center; text-align: center; text-decoration: none; }
+.press-card { background: var(--card); border: 1px solid var(--line); border-left: 6px solid #94a3b8; border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+.press-card.st-open { border-left-color: #dc2626; }
+.press-card.st-seen { border-left-color: #2563eb; }
+.press-card.st-done { border-left-color: #16a34a; }
+.press-state { font-size: .8rem; font-weight: 800; white-space: nowrap; }
+.press-reply { background: #fff7e0; border-radius: 8px; padding: 6px 8px; }
+.press-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+body.tight .home-head ~ .stack { gap: 5px; }
+body.tight .home-head ~ .stack .tile { padding: 5px 12px; }
+body.tight .home-head ~ .stack .tile .ico { width: 36px; height: 36px; }
+body.tight .home-head ~ .stack .tile .ico svg { width: 24px; height: 24px; }

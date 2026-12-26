@@ -75,6 +75,8 @@ function errorScreen(e) {
 const routes = [
   [/^#?\/?$/, () => import('./customer.js').then((m) => m.homeView)],
   [/^#\/chat$/, () => import('./chat.js').then((m) => m.chatView)],
+  [/^#\/press$/, () => import('./press.js').then((m) => m.pressView)],
+  [/^#\/press-call$/, () => import('./press.js').then((m) => m.pressCallView)],
   [/^#\/lunch$/, () => import('./lunch.js').then((m) => m.lunchView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],
   [/^#\/cart$/, () => import('./customer.js').then((m) => m.cartView)],
@@ -100,7 +102,7 @@ async function render() {
   if (session.error) { errorScreen(session.error); return; }
 
   const hash = location.hash || '#/';
-  if (!session.member && !session.isAdmin && !session.isStaff) {
+  if (!session.member && !session.isAdmin && !session.isStaff && !session.isPress) {
     main.replaceChildren();
     loginView(main, ctx);
     return;
@@ -110,8 +112,11 @@ async function render() {
     lockView(main, ctx, session.user.uid, { onUnlock: render, onPassword: () => signOut(auth).catch(console.error) });
     return;
   }
+  // Basın görevlisi yalnızca kendi çağrı ekranını görür
+  if (session.isPress && hash !== '#/press') { location.replace('#/press'); return; }
+  if (!session.isPress && hash === '#/press') { location.replace('#/'); return; }
   // Yönetici ve görevli doğrudan panele gider
-  if (!session.member && !hash.startsWith('#/admin') && hash !== '#/chat') { location.replace('#/admin'); return; }
+  if (!session.member && !session.isPress && !hash.startsWith('#/admin') && hash !== '#/chat') { location.replace('#/admin'); return; }
   let loader = null, args = [];
   for (const [re, load] of routes) {
     const m = hash.match(re);
@@ -120,7 +125,7 @@ async function render() {
   if (!loader) { location.replace('#/'); return; }
 
   // Ana ekranda alt menüde zaten var; sohbet ekranında gerek yok
-  chatBtn.classList.toggle('hidden', (!!session.member && (hash === '#/' || hash === '#')) || hash === '#/chat');
+  chatBtn.classList.toggle('hidden', session.isPress || (!!session.member && (hash === '#/' || hash === '#')) || hash === '#/chat');
 
   main.replaceChildren();
   try {
@@ -151,7 +156,7 @@ function restartReadyWatcher() {
 startUpdateCheck();
 onSession((s) => {
   footer.classList.toggle('admin', !!s.isAdmin);
-  const sig = `${s.user ? s.user.uid : ''}|${s.isAdmin}|${s.isStaff}|${s.denied}`;
+  const sig = `${s.user ? s.user.uid : ''}|${s.isAdmin}|${s.isStaff}|${s.isPress}|${s.denied}`;
   if (sig !== lastSig) {
     const first = lastSig === '';
     lastSig = sig;

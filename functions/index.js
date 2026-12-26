@@ -34,6 +34,7 @@ async function activeTokens(station) {
   const stations = station ? await stationList() : [];
   for (const d of snap.docs) {
     const { uid, role } = d.data();
+    if (role === 'press') continue; // basın görevlisinin jetonu: sipariş bildirimi gitmez, silinmez de
     let allowed = false;
     if (role === 'admin') {
       if (!adminCache.has(uid)) adminCache.set(uid, (await db.doc(`admins/${uid}`).get()).exists);
@@ -51,8 +52,11 @@ async function activeTokens(station) {
   return ok.map((d) => d.id);
 }
 
-async function push({ title, body, tag, url, station }) {
-  const tokens = await activeTokens(station);
+async function push({ station, ...data }) {
+  await send(await activeTokens(station), data);
+}
+
+async function send(tokens, { title, body, tag, url }) {
   if (!tokens.length) return;
   // Yalnızca "data" gönderilir; bildirimi sw.js içindeki push olayı gösterir (ses, titreşim, tekrar uyarı).
   const res = await getMessaging().sendEachForMulticast({
@@ -101,6 +105,21 @@ exports.notifyCall = onDocumentWritten({ document: 'calls/{uid}', region: REGION
   });
 });
 
+// Basın görevlisi çağrısı: yalnızca çağrılan görevlinin cihazlarına bildirim gider.
+exports.notifyPressCall = onDocumentCreated({ document: 'pressCalls/{id}', region: REGION }, async (event) => {
+  const c = event.data && event.data.data();
+  if (!c || c.status !== 'open') return;
+  const officer = await db.doc(`press/${c.officerId}`).get();
+  if (!officer.exists || officer.data().active !== true) return;
+  const snap = await db.collection('pushTokens').where('uid', '==', c.officerId).get();
+  await send(snap.docs.filter((d) => d.data().role === 'press').map((d) => d.id), {
+    title: c.kind === 'video' ? 'Video çekimi çağrısı' : 'Fotoğraf çekimi çağrısı',
+    body: `${c.name}${c.message ? ' — ' + c.message : ''}`.slice(0, 240),
+    tag: `press-${event.params.id}`,
+    url: './#/press'
+  });
+});
+
 // Yönetici, kişi ve görevli şifrelerini panelden değiştirir (tarayıcı başkasının şifresini değiştiremez).
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getAuth } = require('firebase-admin/auth');
@@ -114,8 +133,8 @@ exports.setUserPassword = onCall({ region: REGION }, async (request) => {
   if (typeof uid !== 'string' || !/^[A-Za-z0-9]{1,128}$/.test(uid) || typeof password !== 'string' || password.length < 6 || password.length > 128) {
     throw new HttpsError('invalid-argument', 'Şifre en az 6 karakter olmalı.');
   }
-  const [admin, member, staff] = await db.getAll(db.doc(`admins/${uid}`), db.doc(`members/${uid}`), db.doc(`staff/${uid}`));
-  if (admin.exists || !(member.exists || staff.exists)) {
+  const [admin, member, staff, press] = await db.getAll(db.doc(`admins/${uid}`), db.doc(`members/${uid}`), db.doc(`staff/${uid}`), db.doc(`press/${uid}`));
+  if (admin.exists || !(member.exists || staff.exists || press.exists)) {
     throw new HttpsError('failed-precondition', 'Bu hesabın şifresi buradan değiştirilemez.');
   }
   await getAuth().updateUser(uid, { password });

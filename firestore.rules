@@ -31,6 +31,24 @@ service cloud.firestore {
       return isMember() || isStaff() || isAdmin();
     }
 
+    // Basın görevlisi: /press/{uid} kaydı olan ve aktif olan kullanıcı (sipariş verilerine erişemez)
+    function isPress() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/press/$(request.auth.uid))
+        && get(/databases/$(database)/documents/press/$(request.auth.uid)).data.get('active', false) == true;
+    }
+
+    function myUserId() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId;
+    }
+
+    // Basın görevlisi çağırabilenler: yönetici ve yöneticinin seçtiği kişiler
+    function canCallPress() {
+      return isAdmin() || (isMember()
+        && exists(/databases/$(database)/documents/settings/app)
+        && myUserId() in get(/databases/$(database)/documents/settings/app).data.get('pressUsers', []));
+    }
+
     // Sipariş alımı yönetici tarafından kapatılmış mı?
     function orderingOpen() {
       return !exists(/databases/$(database)/documents/settings/app)
@@ -82,6 +100,37 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ---------- Basın görevlileri ve çağrıları ----------
+    match /press/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || canCallPress();
+      allow write: if isAdmin();
+    }
+
+    match /pressCalls/{id} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid)
+        || (isPress() && resource.data.officerId == request.auth.uid);
+      allow create: if canCallPress()
+        && request.resource.data.keys().hasOnly(['officerId', 'officerName', 'kind', 'userId', 'name', 'ownerUid', 'message', 'status', 'createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.userId == myUserId()
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.kind in ['photo', 'video']
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.message is string && request.resource.data.message.size() <= 200
+        && request.resource.data.officerName == get(/databases/$(database)/documents/press/$(request.resource.data.officerId)).data.name;
+      // Görevli: durum ve not. Çağıran: yalnızca bekleyen çağrısını iptal eder.
+      allow update: if (isPress() && resource.data.officerId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reply', 'handledAt'])
+            && request.resource.data.status in ['open', 'seen', 'done', 'cancelled']
+            && request.resource.data.get('reply', '') is string && request.resource.data.get('reply', '').size() <= 200)
+        || (signedIn() && resource.data.ownerUid == request.auth.uid && resource.data.status == 'open'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && request.resource.data.status == 'cancelled');
+      allow delete: if isAdmin();
+    }
+
     // ---------- Görevli varlığı (uygulamayı kim açık tutuyor) ----------
     // Belge kimliği = görevlinin uid'i. Görevli yalnızca kendi kaydını yazar; yalnızca yönetici okur.
     match /presence/{uid} {
@@ -98,10 +147,10 @@ service cloud.firestore {
     // Yalnızca yönetici/görevli kendi hesabına bağlı jeton yazar; bildirimi sunucu (Admin SDK) gönderir.
     match /pushTokens/{token} {
       allow read: if isAdmin();
-      allow create, update: if (isAdmin() || isStaff())
+      allow create, update: if (isAdmin() || isStaff() || isPress())
         && request.resource.data.keys().hasOnly(['uid', 'role', 'name', 'ua', 'updatedAt'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.role in ['admin', 'staff']
+        && request.resource.data.role in ['admin', 'staff', 'press']
         && request.resource.data.name is string && request.resource.data.name.size() <= 60
         && request.resource.data.ua is string && request.resource.data.ua.size() <= 120
         && request.resource.data.updatedAt == request.time;

@@ -16,6 +16,7 @@ import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
+import { pressTab } from './press.js';
 import { releaseList } from './release-notes.js';
 import { lunchTab, lunchView } from './lunch.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
@@ -53,7 +54,7 @@ export function adminView(main, [tab], ctx) {
 // ============================================================
 const TABS = [
   ['orders', 'Siparişler', 'list'], ['menu', 'Menü', 'cup'], ['users', 'Kişiler', 'users'],
-  ['calls', 'Çağrılar', 'bell'], ['alerts', 'Haber Ver', 'alert'], ['lunch', 'Yemek Listesi', 'lunch'], ['reports', 'Raporlar', 'chart'], ['staff', 'Görevliler', 'staff'], ['settings', 'Ayarlar', 'gear']
+  ['calls', 'Çağrılar', 'bell'], ['alerts', 'Haber Ver', 'alert'], ['lunch', 'Yemek Listesi', 'lunch'], ['reports', 'Raporlar', 'chart'], ['staff', 'Görevliler', 'staff'], ['press', 'Basın', 'camera'], ['settings', 'Ayarlar', 'gear']
 ];
 // Görevli yalnızca Siparişler sekmesini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
 const STAFF_TABS = TABS.filter(([k]) => k === 'orders' || k === 'lunch');
@@ -304,7 +305,7 @@ function panel(main, startTab) {
   function mountTab() {
     if (tabCleanup) { try { tabCleanup(); } catch (e) { console.error(e); } tabCleanup = null; }
     body.replaceChildren();
-    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: session.isAdmin ? lunchTab : staffLunchTab }[current];
+    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, press: pressTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: session.isAdmin ? lunchTab : staffLunchTab }[current];
     tabCleanup = fn(body, P) || null;
   }
 

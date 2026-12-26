@@ -26,8 +26,8 @@ async function registerToken() {
   if (!token) throw new Error('Bildirim anahtarı alınamadı');
   await setDoc(doc(db, 'pushTokens', token), {
     uid: session.user.uid,
-    role: session.isAdmin ? 'admin' : 'staff',
-    name: session.isAdmin ? 'Yönetici' : (session.staffName || ''),
+    role: session.isAdmin ? 'admin' : session.isPress ? 'press' : 'staff',
+    name: session.isAdmin ? 'Yönetici' : (session.staffName || session.pressName || ''),
     ua: navigator.userAgent.slice(0, 120),
     updatedAt: serverTimestamp()
   });

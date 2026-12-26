@@ -131,6 +131,9 @@ export function homeView(main, _args, ctx) {
 
   const chatLink = h('a', { href: '#/chat' }, ic('chat', 26), h('span', {}, 'Sohbet'));
   const unsubUnread = watchUnread(chatLink);
+  const pressTile = h('a', { class: 'tile', href: '#/press-call', hidden: true },
+    h('span', { class: 'ico' }, ic('camera', 30)),
+    h('span', { class: 'grow' }, 'Basın görevlisi çağır', h('small', {}, 'Fotoğraf ya da video için')));
   main.append(
     h('div', { class: 'home-head' },
       h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
@@ -147,7 +150,8 @@ export function homeView(main, _args, ctx) {
       } },
         h('span', { class: 'ico' }, ic('mic', 34)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Ses kaydı gönderin, görevli dinlesin'))),
       h('a', { class: 'tile', href: '#/call', onclick: (e) => { e.preventDefault(); callModal(id); } },
-        h('span', { class: 'ico call' }, ic('bell', 34)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin')))),
+        h('span', { class: 'ico call' }, ic('bell', 34)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
+      pressTile),
     h('nav', { class: 'bottom-nav', 'aria-label': 'Alt menü' },
       h('a', { href: '#/lunch' }, ic('lunch', 26), h('span', {}, 'Öğle yemeği')),
       chatLink,
@@ -164,6 +168,9 @@ export function homeView(main, _args, ctx) {
   fitHome();
 
   const unsubApp = onSnapshot(doc(db, 'settings', 'app'), (s) => {
+    // Basın görevlisi çağırma yalnızca yöneticinin seçtiği kişilere görünür
+    const press = s.data()?.pressUsers;
+    pressTile.hidden = !(session.isAdmin || (Array.isArray(press) && press.includes(id.userId)));
     const d = s.data() || {};
     orderingOpen = d.orderingOpen !== false;
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.') : '');
