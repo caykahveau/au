@@ -5,6 +5,7 @@ import { loginView } from './login.js';
 import { lockView, needsUnlock } from './lock.js';
 import { APP_VERSION, APP_DATE, APP_TIME, APP_CREDIT } from './version.js';
 import { ic } from './icons.js';
+import { startUpdateCheck } from './update-check.js';
 
 const app = document.getElementById('app');
 const back = h('a', { class: 'back hidden', href: '#/', 'aria-label': 'Geri' }, '‹');
@@ -136,6 +137,7 @@ function restartReadyWatcher() {
     import('./customer.js').then((m) => { if (!stopReady) stopReady = m.startReadyWatcher(); }).catch(() => {});
   }
 }
+startUpdateCheck();
 onSession((s) => {
   footer.classList.toggle('admin', !!s.isAdmin);
   const sig = `${s.user ? s.user.uid : ''}|${s.isAdmin}|${s.isStaff}|${s.denied}`;

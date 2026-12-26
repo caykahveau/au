@@ -292,21 +292,22 @@ export function orderView(main, _args, ctx) {
   const isOpen = () => settings.orderingOpen !== false;
 
   // Sabit kullanıcının fotoğrafı yönetici panelinden değişebilir; canlı izlenir.
-  const avatarSlot = h('span', { style: { display: 'inline-flex' } }, avatar(id.name, '', 48));
+  const avatarSlot = h('span', { style: { display: 'inline-flex' } }, avatar(id.name, '', 32));
   const unsubPhoto = id.type === 'user' && id.userId
     ? onSnapshot(doc(db, 'users', id.userId), (s) => {
         const d = s.data() || {};
-        avatarSlot.replaceChildren(avatar(id.name, d.photo, 48));
+        avatarSlot.replaceChildren(avatar(id.name, d.photo, 32));
       }, () => {})
     : () => {};
 
   main.append(
-    h('div', { class: 'row between', style: { marginBottom: '10px' } },
-      h('div', { class: 'hello' },
-        avatarSlot,
-        h('div', {}, h('div', { class: 'muted' }, 'Merhaba,'), h('div', { class: 'hello-name' }, id.name)))),
-    banner, strips, h('div', { class: 'daynote' }, fmtDay(dayKey())), chips, grid
+    h('div', { class: 'menu-head' }, avatarSlot, h('b', {}, id.name), h('span', { class: 'muted' }, fmtDay(dayKey()))),
+    banner, strips, chips, grid
   );
+  document.body.classList.add('fit-menu');
+  // Kategori sekmeleri kaydırınca üst çubuğun hemen altında sabit kalır
+  chips.classList.add('stick');
+  chips.style.top = `${(document.querySelector('.topbar')?.offsetHeight || 56)}px`;
   document.body.append(bar);
 
   function categories() {
@@ -317,6 +318,7 @@ export function orderView(main, _args, ctx) {
   function renderChips() {
     const cats = categories();
     if (!cat || !cats.includes(cat)) cat = cats[0] || null;
+    chips.hidden = cats.length < 2; // tek kategoride sekmeye gerek yok
     chips.replaceChildren(...cats.map((c) => h('button', {
       class: 'chip' + (c === cat ? ' on' : ''),
       onclick: () => { cat = c; renderChips(); renderGrid(); }
@@ -350,7 +352,30 @@ export function orderView(main, _args, ctx) {
     const list = sortDrinks(drinks.filter((d) => (d.category || 'Diğer') === cat));
     if (!list.length) { grid.replaceChildren(h('div', { class: 'empty' }, 'Menüde içecek yok.')); return; }
     grid.replaceChildren(...list.map(drinkCard));
+    fit();
   }
+
+  // Kartları, içecek sayısına ve ekran boyuna göre kaydırmadan sığacak şekilde boyutlandırır
+  function fit() {
+    const n = grid.querySelectorAll('.drink').length;
+    if (!n) return;
+    const top = grid.getBoundingClientRect().top + window.scrollY;
+    const width = grid.clientWidth;
+    const height = window.innerHeight - top - 70; // altta "Siparişi gönder" çubuğunun yeri
+    let best = null;
+    for (const cols of [2, 3, 4]) {
+      const rows = Math.ceil(n / cols);
+      const rowH = Math.floor((height - 8 * (rows - 1)) / rows);
+      const pic = Math.min(96, rowH - 82, Math.floor((width - 8 * (cols - 1)) / cols) - 16);
+      if (pic >= 36 && (!best || pic > best.pic)) best = { cols, pic };
+    }
+    // Çok fazla içecek varsa okunaklı en küçük boy kullanılır (biraz kaydırma gerekir)
+    const { cols, pic } = best || { cols: 3, pic: 48 };
+    grid.classList.toggle('dense', cols === 4);
+    grid.style.setProperty('--cols', cols);
+    grid.style.setProperty('--pic', `${pic}px`);
+  }
+  window.addEventListener('resize', fit);
 
   function drinkCard(d) {
     const stockOut = d.outOfStock === true;
@@ -364,7 +389,7 @@ export function orderView(main, _args, ctx) {
         h('span', { class: 'stock-out' }, 'Stokta yok'),
         h('button', {
           class: 'btn sm' + (waiting ? ' ghost' : ' danger'), style: { width: '100%' }, onclick: () => openNotify(d)
-        }, ic(waiting ? 'check' : 'alert'), waiting ? ' Haber verilecek' : ' Gelince haber ver'));
+        }, ic(waiting ? 'check' : 'alert'), waiting ? ' Haber verilecek' : ' Haber ver'));
     } else if (!avail) {
       action = h('button', { class: 'btn sm ghost', disabled: true, style: { width: '100%' } }, d.active === false ? 'Şu an yok' : 'Kapalı');
     } else if (hasOpt) {
@@ -384,8 +409,9 @@ export function orderView(main, _args, ctx) {
     return h('div', { class: 'drink' + (avail ? '' : stockOut && d.active !== false ? ' stock' : ' off') },
       qty && hasOpt ? h('span', { class: 'badge' }, qty) : null,
       h('div', { class: 'pic' }, drinkArt(d, 84)),
-      h('div', { class: 'name' }, d.name),
-      d.description ? h('div', { class: 'desc' }, d.description) : null,
+      h('div', { class: 'info' },
+        h('div', { class: 'name' }, d.name),
+        d.description ? h('div', { class: 'desc' }, d.description) : null),
       h('div', { class: 'act' }, action));
   }
 
@@ -533,7 +559,7 @@ export function orderView(main, _args, ctx) {
   document.addEventListener('click', onLeaveClick, true);
 
   renderChips(); renderBanner(); refresh();
-  return () => { if (closeConfirm) closeConfirm(); document.removeEventListener('click', onLeaveClick, true); unsubDrinks(); unsubSettings(); unsubPhoto(); unsubLast(); unsubAlerts(); bar.remove(); };
+  return () => { if (closeConfirm) closeConfirm(); document.removeEventListener('click', onLeaveClick, true); unsubDrinks(); unsubSettings(); unsubPhoto(); unsubLast(); unsubAlerts(); bar.remove(); window.removeEventListener('resize', fit); document.body.classList.remove('fit-menu'); };
 }
 
 // ============================================================
