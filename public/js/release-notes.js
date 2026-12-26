@@ -1,5 +1,6 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 export const RELEASE_NOTES = [
+  ['2.10.1', '26.12.2026', ['Sürüm bilgisi ana ekranda kaydırmadan görünüyor.']],
   ['2.10.0', '26.12.2026', [
     'Ana ekran tek sayfaya sığacak şekilde düzenlendi.',
     'Öğle yemeği, Siparişlerim ve Yönetici paneli alt menüye alındı.',

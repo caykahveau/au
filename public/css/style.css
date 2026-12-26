@@ -27,6 +27,7 @@ body {
   font-size: 17px;
   line-height: 1.4;
   min-height: 100vh;
+  min-height: 100dvh; /* Android: araç çubuğu görünürken 100vh ekrandan uzundur, alttaki yazı ekran dışında kalır */
 }
 h1, h2, h3 { margin: 0 0 .4em; line-height: 1.2; }
 button, input, select, textarea { font: inherit; color: inherit; }
