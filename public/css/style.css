@@ -607,3 +607,5 @@ body.tight .special-soon { margin-top: 0; padding-top: 4px; font-size: .78rem; g
 body.tight .special-soon .special-head { display: none; }
 body.tight .alert { padding: 6px 12px; margin-bottom: 6px; }
 body.tight .app-footer { padding-top: 2px; font-size: .7rem; }
+.bubble .del-btn { color: #c62828; font-weight: 700; margin-left: 8px; padding-right: 8px; }
+.bubble .edit-btn { color: var(--brand); font-weight: 700; margin-left: 8px; }

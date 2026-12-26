@@ -1,14 +1,16 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
-  ['2.12.0', '26.12.2026 16:43', [
+  ['2.12.0', '26.12.2026 16:58', [
     'Yeni: Sohbet bölümü. Herkes tek ortak odada yazışabiliyor; mesajlara emoji ile tepki verilebiliyor.',
     'Sohbete fotoğraf ve dosya (en fazla 650 KB) eklenebiliyor, sesle yazılabiliyor, görünen ad değiştirilebiliyor.',
     'Sipariş menüsü, kaydırmaya gerek kalmadan tek ekrana sığacak şekilde küçültüldü.',
     'Yeni sürüm yayınlandığında açık olan uygulamada "Güncelle" uyarısı çıkıyor.',
     'Sohbetteki hazır mesajlar kaldırıldı.',
     'Güncelleme uyarısında sürümün tarih ve saati de gösteriliyor.',
-    'Tatil ve bayram kartı çıkan günlerde de ana ekran tek sayfaya sığıyor.'
+    'Tatil ve bayram kartı çıkan günlerde de ana ekran tek sayfaya sığıyor.',
+    'Sohbette kişi kendi mesajını düzenleyebiliyor; düzenlenen mesajda "düzenlendi" yazıyor.',
+    'Yönetici için sohbet mesajlarının altına görünür "Sil" düğmesi eklendi.'
   ]],
   ['2.11.0', '26.12.2026 11:51', [
     'Yönetici, sayfanın altındaki sürüm bilgisine dokunarak sürüm notlarını açabiliyor.',

@@ -180,6 +180,22 @@ export function chatView(main, _args, ctx) {
       .catch((e) => toast('Silinemedi: ' + (e.code || e.message), 'err'));
   }
 
+  // Kişi yalnızca kendi mesajının yazısını düzenleyebilir; ek aynı kalır
+  function editMessage(m) {
+    const field = h('textarea', { class: 'input', maxlength: '2000' });
+    field.value = m.text || '';
+    const close = modal('Mesajı düzenle', h('form', { class: 'stack', onsubmit: (e) => {
+      e.preventDefault();
+      const text = field.value.trim();
+      if (!text && !m.file) { toast('Mesaj boş olamaz', 'err'); return; }
+      close();
+      if (text === (m.text || '')) return;
+      updateDoc(doc(db, 'chat', m.id), { text, editedAt: serverTimestamp() })
+        .catch((err) => toast('Düzenlenemedi: ' + (err.code || err.message), 'err', 5000));
+    } }, field, h('button', { class: 'btn big', type: 'submit' }, 'Kaydet')));
+    setTimeout(() => field.focus(), 50);
+  }
+
   async function openFile(m) {
     try {
       const snap = await getDoc(doc(db, 'chatFiles', m.id));
@@ -224,8 +240,11 @@ export function chatView(main, _args, ctx) {
         filePart(m),
         m.text ? h('div', { class: 'text' }, m.text) : null,
         h('div', { class: 'meta' },
-          h('button', { type: 'button', class: 'react-btn', onclick: () => openPicker(m, bubble) }, 'Tepki'),
-          h('span', {}, fmtTime(m.createdAt)))
+          h('span', {},
+            h('button', { type: 'button', class: 'react-btn', onclick: () => openPicker(m, bubble) }, 'Tepki'),
+            mine ? h('button', { type: 'button', class: 'react-btn edit-btn', onclick: () => editMessage(m) }, 'Düzenle') : null,
+            session.isAdmin ? h('button', { type: 'button', class: 'react-btn del-btn', onclick: () => remove(m) }, 'Sil') : null),
+          h('span', {}, (m.editedAt ? 'düzenlendi · ' : '') + fmtTime(m.createdAt)))
       ].filter(Boolean));
       const chips = Object.entries(counts).map(([e, n]) => h('button', {
         type: 'button', class: (m.reactions || {})[uid] === e ? 'on' : '', onclick: () => react(m, e)

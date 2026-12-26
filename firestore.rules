@@ -275,6 +275,13 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
         && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
         && request.resource.data.reactions.get(request.auth.uid, '👍') in ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+      // Gönderen kendi mesajının yazısını düzenleyebilir ("düzenlendi" olarak görünür)
+      allow update: if isAllowed()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+        && request.resource.data.editedAt == request.time
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && (request.resource.data.text.size() > 0 || 'file' in resource.data);
       allow delete: if isAdmin() || (isAllowed() && resource.data.uid == request.auth.uid);
     }
 
