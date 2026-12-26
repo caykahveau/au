@@ -69,6 +69,9 @@ export async function placeOrder({ identity, items, note, voice }) {
   await runTransaction(db, async (tx) => {
     const c = await tx.get(counterRef);
     number = c.exists() ? (c.data().n || 0) + 1 : 1;
+    // Ocak siparişe yazılır: kişi sonradan ocağını değiştirse de sipariş verildiği ocakta kalır
+    const person = identity.type === 'user' ? await tx.get(doc(db, 'users', identity.userId)) : null;
+    const station = person?.data()?.station || '';
     tx.set(counterRef, { n: number });
     tx.set(orderRef, {
       number,
@@ -80,6 +83,7 @@ export async function placeOrder({ identity, items, note, voice }) {
       qrName: identity.qrName || '',
       ownerUid: user.uid,
       items,
+      station,
       note: note || '',
       status: 'new',
       createdAt: serverTimestamp(),
@@ -117,18 +121,20 @@ export const DEFAULT_CALL_PHRASES = ['Arkadaşlardan biri gelsin', 'Bardakları 
 
 // ---------- Personel çağrısı ----------
 // Belge kimliği = çağıranın uid'i (kişi başına tek çağrı; kurallar tekrarı 30 sn / 5 dk ile sınırlar).
-export function callStaff({ identity, message }) {
+export async function callStaff({ identity, message }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Oturum açılamadı');
   const msg = String(message || '').trim().slice(0, 100);
   // Çağrı geçmişi: her çağrı /callLog altında ayrı kayıt olur (ezilmez). Aynı işlemde yazılır;
   // kurallar kaydı, hız sınırı olan /calls belgesine bağlar (spam birikmez).
+  const person = identity.type === 'user' ? await getDoc(doc(db, 'users', identity.userId)) : null;
   const logRef = doc(collection(db, 'callLog'));
   const base = {
     ownerUid: user.uid,
     name: identity.name,
     customerType: identity.type,
     qrName: identity.qrName || '',
+    station: person?.data()?.station || '',
     ...(msg ? { message: msg } : {}),
     status: 'open',
     createdAt: serverTimestamp()

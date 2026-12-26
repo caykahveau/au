@@ -3,7 +3,7 @@ import { releasePush } from './push.js';
 import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
-  db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where
+  db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where, updateDoc, deleteField
 } from './firebase.js';
 import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, closedText, DEFAULT_CALL_PHRASES, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
 import * as store from './store.js';
@@ -37,34 +37,55 @@ function importantDaysCard() {
       ...soon.map((i) => h('div', {}, h('b', {}, i.label), ' · ' + i.name))) : null);
 }
 
-export function homeView(main, _args, ctx) {
-  ctx.setTitle(null, null);
-  const id = store.getIdentity();
-  let orderingOpen = true;
-  const banner = h('div');
+// Kişinin kendi ayarları: bağlı olduğu çay ocağı ve şifresi
+function accountSettings(id) {
+  const select = h('select', { class: 'input', 'aria-label': 'Çay ocağım', disabled: true });
+  let names = ['Makam Çay Ocağı', 'Yemekhane Çay Ocağı'];
+  let current = '';
+  select.addEventListener('change', async () => {
+    const value = select.value;
+    select.disabled = true;
+    try {
+      await updateDoc(doc(db, 'users', id.userId), { station: value || deleteField() });
+      current = value;
+      toast('Çay ocağınız kaydedildi', 'ok');
+    } catch (e) { select.value = current; errToast(e); }
+    select.disabled = false;
+  });
+  Promise.all([getDoc(doc(db, 'users', id.userId)), getDoc(doc(db, 'settings', 'app'))]).then(([person, settings]) => {
+    const list = settings.data()?.stations;
+    if (Array.isArray(list)) names = list;
+    current = names.includes(person.data()?.station) ? person.data().station : '';
+    select.replaceChildren(h('option', { value: '' }, 'Seçilmedi (bütün ocaklar görür)'),
+      ...names.map((n) => h('option', { value: n, selected: n === current }, n)));
+    select.disabled = false;
+  }).catch(errToast);
 
-  const changePassword = async () => {
-    const np = prompt('Yeni şifreniz (en az 6 karakter):');
-    if (np == null) return;
-    if (np.length < 6) { toast('Şifre en az 6 karakter olmalı', 'err'); return; }
-    try { await updatePassword(auth.currentUser, np); toast('Şifre değiştirildi', 'ok'); } catch (e) {
-      if (e.code === 'auth/requires-recent-login') toast('Çıkış yapıp tekrar girin, sonra yeniden deneyin', 'err', 5000);
-      else errToast(e);
+  const field = (label) => h('input', { class: 'input', type: 'password', autocomplete: 'new-password', minlength: '6', placeholder: label, 'aria-label': label });
+  const first = field('Yeni şifre (en az 6 karakter)');
+  const second = field('Yeni şifre (tekrar)');
+  const save = h('button', { class: 'btn alt', type: 'submit' }, ic('key'), ' Şifreyi değiştir');
+  const form = h('form', { class: 'stack', onsubmit: async (e) => {
+    e.preventDefault();
+    if (first.value.length < 6) { toast('Şifre en az 6 karakter olmalı', 'err'); return; }
+    if (first.value !== second.value) { toast('İki şifre aynı değil', 'err'); return; }
+    save.disabled = true;
+    try {
+      await updatePassword(auth.currentUser, first.value);
+      first.value = second.value = '';
+      toast('Şifre değiştirildi', 'ok');
+    } catch (err) {
+      if (err.code === 'auth/requires-recent-login') toast('Çıkış yapıp tekrar girin, sonra yeniden deneyin', 'err', 5000);
+      else errToast(err);
     }
-  };
-  const who = h('div', { class: 'card row between', style: { marginBottom: '12px' } },
-    h('b', {}, id.name),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn sm ghost', type: 'button', onclick: changePassword }, 'Şifre değiştir'),
-      h('button', { class: 'btn sm ghost', type: 'button', onclick: async () => {
-        try { if (session.isAdmin) await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
-      } }, 'Çıkış')));
+    save.disabled = false;
+  } }, first, second, save);
 
   // Parmak iziyle kilit (yalnızca cihaz destekliyorsa görünür)
   const lockBox = h('div');
   const paintLock = () => {
     const on = lockEnabled(session.user.uid);
-    lockBox.replaceChildren(h('button', { class: 'btn sm ghost', type: 'button', style: { width: '100%', marginBottom: '12px' }, onclick: async () => {
+    lockBox.replaceChildren(h('button', { class: 'btn ghost', type: 'button', style: { width: '100%' }, onclick: async () => {
       try {
         if (on) { disableLock(session.user.uid); toast('Parmak izi kilidi kapatıldı', 'ok'); } else { await enableLock(session.user.uid, id.name); toast('Parmak izi kilidi açıldı', 'ok'); }
       } catch (e) { console.warn(e); toast('Kilit açılamadı. Telefonunuzda ekran kilidi tanımlı olmalı.', 'err', 5000); }
@@ -72,6 +93,29 @@ export function homeView(main, _args, ctx) {
     } }, ic('finger'), on ? ' Parmak izi kilidi: Açık (kapat)' : ' Parmak iziyle kilitle'));
   };
   lockSupported().then((ok) => { if (ok) paintLock(); });
+
+  modal('Ayarlar', h('div', { class: 'stack' },
+    h('b', {}, ic('glass'), ' Çay ocağım'),
+    h('p', { class: 'muted small', style: { margin: 0 } }, 'Sipariş ve çağrılarınız seçtiğiniz ocağa gider. Değişiklik yeni siparişlerden itibaren geçerlidir.'),
+    select,
+    h('b', { style: { marginTop: '8px' } }, ic('key'), ' Şifre değiştir'),
+    form,
+    lockBox));
+}
+
+export function homeView(main, _args, ctx) {
+  ctx.setTitle(null, null);
+  const id = store.getIdentity();
+  let orderingOpen = true;
+  const banner = h('div');
+
+  const who = h('div', { class: 'card who-card' },
+    h('b', {}, id.name),
+    h('div', { class: 'who-actions' },
+      h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Ayarlar', title: 'Ayarlar', onclick: () => accountSettings(id) }, ic('gear', 24)),
+      h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Çıkış', title: 'Çıkış', onclick: async () => {
+        try { if (session.isAdmin) await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
+      } }, ic('out', 24))));
 
   const special = importantDaysCard();
 
@@ -83,12 +127,11 @@ export function homeView(main, _args, ctx) {
     : null;
 
   main.append(
-    h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
-    h('h2', { class: 'home-org' }, 'Ankara Üniversitesi'),
-    banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who, lockBox,
+    h('div', { class: 'home-head' },
+      h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
+      h('h2', { class: 'home-org' }, 'Ankara Üniversitesi')),
+    banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who,
     h('div', { class: 'stack' },
-      session.isAdmin ? h('a', { class: 'tile', href: '#/admin' },
-        h('span', { class: 'ico' }, ic('gear', 34)), h('span', {}, 'Yönetici paneli', h('small', {}, 'Siparişler, menü, kişiler ve ayarlar'))) : null,
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, ic('cup', 34)), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
       h('a', { class: 'tile', href: '#/', onclick: (e) => {
@@ -99,12 +142,11 @@ export function homeView(main, _args, ctx) {
       } },
         h('span', { class: 'ico' }, ic('mic', 34)), h('span', {}, 'Sesli sipariş', h('small', {}, 'Ses kaydı gönderin, görevli dinlesin'))),
       h('a', { class: 'tile', href: '#/call', onclick: (e) => { e.preventDefault(); callModal(id); } },
-        h('span', { class: 'ico call' }, ic('bell', 34)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin'))),
-      h('a', { class: 'tile', href: '#/lunch' },
-        h('span', { class: 'ico' }, ic('lunch', 34)), h('span', {}, 'Öğle yemeği', h('small', {}, 'Günün ve haftanın yemek listesi'))),
-      h('a', { class: 'tile', href: '#/my' },
-        h('span', { class: 'ico' }, ic('list', 34)), h('span', {}, 'Siparişlerim', h('small', {}, 'Siparişinin durumunu takip et')))
-    )
+        h('span', { class: 'ico call' }, ic('bell', 34)), h('span', {}, 'Personel çağır', h('small', {}, 'Bir şey lazımsa zil çalar, kısa mesaj yazabilirsin')))),
+    h('nav', { class: 'bottom-nav', 'aria-label': 'Alt menü' },
+      h('a', { href: '#/lunch' }, ic('lunch', 26), h('span', {}, 'Öğle yemeği')),
+      h('a', { href: '#/my' }, ic('list', 26), h('span', {}, 'Siparişlerim')),
+      session.isAdmin ? h('a', { href: '#/admin' }, ic('chart', 26), h('span', {}, 'Yönetici paneli')) : null)
   );
 
   return onSnapshot(doc(db, 'settings', 'app'), (s) => {

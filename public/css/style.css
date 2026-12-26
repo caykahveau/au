@@ -487,3 +487,33 @@ audio { width: 100%; }
 .item-row.menu-row { flex-wrap: wrap; justify-content: flex-end; }
 .menu-row .txt { flex: 1 1 calc(100% - 70px); }
 @media (min-width: 640px) { .menu-row .txt { flex-basis: 220px; } }
+
+/* Ana ekrandaki kişi kartı */
+.who-card { margin-bottom: 12px; flex-wrap: nowrap; }
+.who-card > b { min-width: 0; overflow-wrap: anywhere; }
+.who-actions { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.sheet-body .stack > b { display: block; }
+
+/* Ana ekran tek sayfaya sığsın: yatay başlık, sık kutular, alt menü */
+.home-head { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 12px; }
+.home-head .home-logo { width: 64px; height: 64px; margin: 0; }
+.home-head .home-org { margin: 0; font-size: 1.35rem; }
+.who-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 16px; margin-bottom: 12px; }
+.who-actions { flex-direction: row; }
+.who-btn { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--brand); display: grid; place-items: center; cursor: pointer; }
+.home-head ~ .stack .tile { padding: 16px; }
+.bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; justify-content: center; background: #fff; border-top: 1px solid var(--line); padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); }
+.bottom-nav a { flex: 1; max-width: 180px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 12px; color: var(--brand); text-decoration: none; font-size: .75rem; font-weight: 700; }
+.bottom-nav a:active { background: #e8f0fa; }
+body:has(.bottom-nav) .app-footer { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+body:has(.bottom-nav) main { padding-bottom: 4px; }
+@media (max-height: 700px) {
+  .home-head .home-logo { width: 52px; height: 52px; }
+  .home-head ~ .stack { gap: 8px; }
+  .home-head ~ .stack .tile { padding: 10px 14px; }
+  body:has(.bottom-nav) .app-footer { padding-top: 4px; font-size: .72rem; }
+}
+
+/* Sürüm notları (yönetici) */
+.release summary { cursor: pointer; padding: 4px 0; }
+.release ul { margin: 6px 0; padding-left: 20px; font-size: .9rem; display: grid; gap: 4px; }

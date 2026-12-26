@@ -40,7 +40,8 @@ service cloud.firestore {
     function validNewOrder() {
       let d = request.resource.data;
       return d.keys().hasOnly(['number', 'dayKey', 'customerType', 'userId', 'name', 'qrId', 'qrName',
-                               'ownerUid', 'items', 'note', 'status', 'createdAt', 'times', 'voice'])
+                               'ownerUid', 'items', 'note', 'status', 'createdAt', 'times', 'voice', 'station'])
+        && (!('station' in d) || (d.station is string && d.station.size() <= 40))
         && d.keys().hasAll(['number', 'dayKey', 'customerType', 'name', 'ownerUid', 'items', 'status', 'createdAt'])
         && d.ownerUid == request.auth.uid
         && d.status == 'new'
@@ -111,6 +112,12 @@ service cloud.firestore {
     match /users/{id} {
       allow read: if isAllowed();
       allow write: if isAdmin();
+      // Kişi yalnızca kendi çay ocağını değiştirebilir
+      allow update: if isMember()
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.userId == id
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['station'])
+        && request.resource.data.get('station', '') is string
+        && request.resource.data.get('station', '').size() <= 40;
     }
     match /drinks/{id} {
       allow read: if isAllowed();
@@ -138,7 +145,8 @@ service cloud.firestore {
     // Yeni çağrı: önceki kapanmışsa 30 sn sonra, kapanmamışsa (cevapsız) 5 dk sonra tekrar gönderilebilir.
     function validCall() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['ownerUid', 'name', 'customerType', 'qrName', 'message', 'status', 'createdAt', 'logId'])
+      return d.keys().hasOnly(['ownerUid', 'name', 'customerType', 'qrName', 'message', 'status', 'createdAt', 'logId', 'station'])
+        && (!('station' in d) || (d.station is string && d.station.size() <= 40))
         && d.keys().hasAll(['ownerUid', 'name', 'customerType', 'status', 'createdAt'])
         && d.ownerUid == request.auth.uid
         && d.status == 'open'
@@ -186,7 +194,8 @@ service cloud.firestore {
       allow read: if isAdmin() || isStaff();
 
       allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'customerType', 'qrName', 'message', 'dayKey', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'customerType', 'qrName', 'message', 'dayKey', 'status', 'createdAt', 'station'])
+        && request.resource.data.get('station', '') is string && request.resource.data.get('station', '').size() <= 40
         && request.resource.data.keys().hasAll(['ownerUid', 'name', 'customerType', 'dayKey', 'status', 'createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.status == 'open'

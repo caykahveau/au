@@ -15,6 +15,7 @@ import {
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 import { ic } from './icons.js';
+import { RELEASE_NOTES } from './release-notes.js';
 import { lunchTab, lunchView } from './lunch.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
 
@@ -80,13 +81,13 @@ function panel(main, startTab) {
   let stationNames = DEFAULT_STATIONS;
   let userStation = {}; // userId -> ocak
   const memberUser = {}; // oturum uid -> userId (çağrıyı yapan kişi)
-  const visibleUser = (userId) => {
+  const visibleUser = (userId, stored) => {
     if (!session.isStaff || !stationNames.includes(myStation)) return true;
-    const theirs = userStation[userId];
+    const theirs = stored ?? userStation[userId]; // eski kayıtlarda ocak yazılı değil
     return !stationNames.includes(theirs) || theirs === myStation;
   };
-  const mineOrder = (o) => visibleUser(o.userId);
-  const mineCall = (c) => visibleUser(memberUser[c.ownerUid || c.id]);
+  const mineOrder = (o) => visibleUser(o.userId, o.station);
+  const mineCall = (c) => visibleUser(memberUser[c.ownerUid || c.id], c.station);
   const resolveCallers = async (list) => {
     if (!session.isStaff) return;
     const uids = [...new Set(list.map((c) => c.ownerUid || c.id))].filter((u) => !(u in memberUser));
@@ -1383,6 +1384,12 @@ function settingsTab(box, P) {
           toast('Gün sonu tamamlandı', 'ok');
         } catch (e) { errToast(e); }
       } }, 'Açık siparişleri kapat')),
+    h('div', { class: 'card stack' },
+      h('b', {}, ic('list'), ' Sürüm notları'),
+      h('p', { class: 'muted small', style: { margin: 0 } }, 'Bu bölümü yalnızca yönetici görür.'),
+      RELEASE_NOTES.map(([version, date, items], i) => h('details', { class: 'release', open: i === 0 },
+        h('summary', {}, h('b', {}, `Sürüm ${version}`), ` · ${date}`),
+        h('ul', {}, items.map((t) => h('li', {}, t)))))),
     h('div', { class: 'card stack' },
       h('b', {}, ic('user'), ' Oturum'),
       h('div', { class: 'muted small' }, session.user && session.user.email ? session.user.email : ''),
