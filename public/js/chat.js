@@ -14,19 +14,28 @@ const lastQuery = (n) => query(collection(db, 'chat'), orderBy('createdAt', 'des
 
 // Son görülen mesajın zamanı; ortak cihazda karışmasın diye kullanıcı başına tutulur
 const seenKey = () => `${SEEN}.${auth.currentUser?.uid || ''}`;
-function markSeen(t) { try { localStorage.setItem(seenKey(), String(t)); } catch { /* yoksay */ } }
+function markSeen(t) {
+  try { localStorage.setItem(seenKey(), String(t)); } catch { /* yoksay */ }
+  window.dispatchEvent(new Event('cay-chat-seen')); // açık sayaçlar hemen güncellensin
+}
 
 // Sohbet düğmesinin köşesinde okunmamış mesaj sayısı (balon)
 export function watchUnread(el) {
-  return onSnapshot(lastQuery(100), (s) => {
+  let recent = [];
+  const paint = () => {
     let seen = 0;
     try { seen = Number(localStorage.getItem(seenKey())) || 0; } catch { /* yoksay */ }
-    const n = s.docs.map((d) => d.data({ serverTimestamps: 'estimate' }))
-      .filter((m) => m.uid !== auth.currentUser?.uid && millis(m) > seen).length;
+    const n = recent.filter((m) => m.uid !== auth.currentUser?.uid && millis(m) > seen).length;
     if (n) el.dataset.unread = n > 99 ? '99+' : String(n);
     else delete el.dataset.unread;
     el.setAttribute('aria-label', n ? `Sohbet, ${n} okunmamış mesaj` : 'Sohbet');
+  };
+  window.addEventListener('cay-chat-seen', paint);
+  const unsub = onSnapshot(lastQuery(100), (s) => {
+    recent = s.docs.map((d) => d.data({ serverTimestamps: 'estimate' }));
+    paint();
   }, () => {});
+  return () => { window.removeEventListener('cay-chat-seen', paint); unsub(); };
 }
 
 const readAsDataUrl = (file) => new Promise((ok, bad) => {

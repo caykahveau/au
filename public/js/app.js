@@ -5,12 +5,15 @@ import { loginView } from './login.js';
 import { lockView, needsUnlock } from './lock.js';
 import { APP_VERSION, APP_DATE, APP_TIME, APP_CREDIT } from './version.js';
 import { ic } from './icons.js';
+import { watchUnread } from './chat.js';
 import { startUpdateCheck } from './update-check.js';
 
 const app = document.getElementById('app');
 const back = h('a', { class: 'back hidden', href: '#/', 'aria-label': 'Geri' }, '‹');
 const title = h('div', { class: 'title' });
-const topbar = h('header', { class: 'topbar' }, back, title);
+// Üst çubuktaki sohbet düğmesi: kişi hangi ekranda olursa olsun yeni mesaj sayısını görür
+const chatBtn = h('a', { class: 'top-chat hidden', href: '#/chat', 'aria-label': 'Sohbet' }, ic('chat', 24));
+const topbar = h('header', { class: 'topbar' }, back, title, chatBtn);
 const main = h('main', {});
 const offlineBar = h('div', { class: 'offline hidden', role: 'status' }, ic('warn'), ' Bağlantı yok, siparişler gecikebilir');
 const footer = h('footer', { class: 'app-footer' },
@@ -88,6 +91,7 @@ async function render() {
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   main.replaceChildren(h('div', { class: 'spinner' }, 'Yükleniyor…'));
   ctx.wide(false);
+  chatBtn.classList.add('hidden');
   window.scrollTo(0, 0);
 
   if (!configured) { setupScreen(); return; }
@@ -115,6 +119,9 @@ async function render() {
   }
   if (!loader) { location.replace('#/'); return; }
 
+  // Ana ekranda alt menüde zaten var; sohbet ekranında gerek yok
+  chatBtn.classList.toggle('hidden', (!!session.member && (hash === '#/' || hash === '#')) || hash === '#/chat');
+
   main.replaceChildren();
   try {
     const view = await loader();
@@ -131,8 +138,11 @@ window.addEventListener('hashchange', render);
 // Giriş / çıkış olduğunda sayfayı yeniden çiz
 let lastSig = '';
 let stopReady = null;
+let stopUnread = null;
 function restartReadyWatcher() {
   if (stopReady) { stopReady(); stopReady = null; }
+  if (stopUnread) { stopUnread(); stopUnread = null; delete chatBtn.dataset.unread; }
+  if (session.member || session.isStaff || session.isAdmin) stopUnread = watchUnread(chatBtn);
   // Yalnızca kişi oturumlarında: kendi siparişi "Hazır" olunca uyar
   if (session.member) {
     import('./customer.js').then((m) => { if (!stopReady) stopReady = m.startReadyWatcher(); }).catch(() => {});

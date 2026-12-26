@@ -610,3 +610,8 @@ body.tight .app-footer { padding-top: 2px; font-size: .7rem; }
 .bubble .edit-btn { color: var(--brand); font-weight: 700; margin-left: 8px; }
 .bottom-nav a[data-unread]::after { content: attr(data-unread); position: absolute; top: 0; left: calc(50% + 4px); min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 999px; background: #e02424; color: #fff; border: 2px solid #fff; font-size: .7rem; font-weight: 800; line-height: 16px; text-align: center; }
 .tab.chat-tab[data-unread]::after { content: attr(data-unread); display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; box-sizing: border-box; border-radius: 999px; background: #e02424; color: #fff; font-size: .8rem; }
+
+/* ---------- Üst çubuk sohbet düğmesi ---------- */
+.top-chat { position: relative; flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,.15); color: #fff; }
+.top-chat.hidden { display: none; }
+.top-chat[data-unread]::after { content: attr(data-unread); position: absolute; top: -5px; right: -6px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 999px; background: #e02424; color: #fff; border: 2px solid var(--brand); font-size: .7rem; font-weight: 800; line-height: 16px; text-align: center; }
