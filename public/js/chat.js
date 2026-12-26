@@ -5,7 +5,6 @@ import { h, toast, modal, fmtTime, toDate, dayKey } from './util.js';
 import { ic } from './icons.js';
 
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-const READY = ['Biraz gecikeceğim', 'Beni bekler misiniz?'];
 const MAX_DATA = 900000; // Firestore belge sınırının (1 MB) altında kalacak veri adresi uzunluğu
 const SEEN = 'cay.chatSeen';
 const COLORS = ['#c2185b', '#7b1fa2', '#1565c0', '#00796b', '#e65100', '#5d4037', '#2e7d32', '#b71c1c'];
@@ -240,7 +239,6 @@ export function chatView(main, _args, ctx) {
   const box = h('div', { class: 'chat' }, list,
     h('div', { class: 'chat-compose' },
       h('div', { class: 'chat-me' }, 'Adınız: ', nameEl, h('button', { type: 'button', class: 'link', onclick: editName }, 'değiştir')),
-      h('div', { class: 'chat-ready' }, READY.map((t) => h('button', { type: 'button', onclick: () => { input.value = t; grow(); } }, t))),
       preview,
       h('div', { class: 'chat-row' },
         h('div', { class: 'chat-pill' },

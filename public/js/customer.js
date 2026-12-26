@@ -150,15 +150,24 @@ export function homeView(main, _args, ctx) {
       h('a', { href: '#/lunch' }, ic('lunch', 26), h('span', {}, 'Öğle yemeği')),
       chatLink,
       h('a', { href: '#/my' }, ic('list', 26), h('span', {}, 'Siparişlerim')),
-      session.isAdmin ? h('a', { href: '#/admin' }, ic('chart', 26), h('span', {}, 'Yönetici paneli')) : null)
+      session.isAdmin ? h('a', { href: '#/admin' }, ic('chart', 26), h('span', {}, 'Yönetim')) : null)
   );
+
+  // Tatil kartı, bekleyen sepet gibi ekler yüzünden ekran taşarsa ana ekran sıkıştırılır (sürüm yazısı görünür kalsın)
+  const fitHome = () => requestAnimationFrame(() => {
+    document.body.classList.remove('tight');
+    if (document.documentElement.scrollHeight > window.innerHeight + 1) document.body.classList.add('tight');
+  });
+  window.addEventListener('resize', fitHome);
+  fitHome();
 
   const unsubApp = onSnapshot(doc(db, 'settings', 'app'), (s) => {
     const d = s.data() || {};
     orderingOpen = d.orderingOpen !== false;
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.') : '');
+    fitHome();
   }, () => {});
-  return () => { unsubApp(); unsubUnread(); };
+  return () => { unsubApp(); unsubUnread(); window.removeEventListener('resize', fitHome); document.body.classList.remove('tight'); };
 }
 
 // ============================================================

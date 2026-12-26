@@ -12,9 +12,10 @@ async function check() {
     const text = await res.text();
     const version = text.match(/APP_VERSION = '([^']+)'/)?.[1];
     const time = text.match(/APP_TIME = '([^']+)'/)?.[1];
+    const date = text.match(/APP_DATE = '([^']+)'/)?.[1];
     if (!version || bar || (version === APP_VERSION && time === APP_TIME)) return;
     bar = h('div', { class: 'update-bar', role: 'alert' },
-      h('div', { class: 'txt' }, 'Yeni sürüm hazır', h('small', {}, `Sürüm ${version}`)),
+      h('div', { class: 'txt' }, 'Yeni sürüm hazır', h('small', {}, `Sürüm ${version} · ${date} ${time}`)),
       h('button', { class: 'btn sm', type: 'button', onclick: () => location.reload() }, 'Güncelle'));
     document.body.append(bar);
   } catch { /* bağlantı yoksa sonra yeniden denenir */ }
