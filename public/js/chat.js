@@ -12,15 +12,20 @@ const colorOf = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0
 const millis = (m) => toDate(m.createdAt)?.getTime() || Date.now();
 const lastQuery = (n) => query(collection(db, 'chat'), orderBy('createdAt', 'desc'), limit(n));
 
-function markSeen(t) { try { localStorage.setItem(SEEN, String(t)); } catch { /* yoksay */ } }
+// Son görülen mesajın zamanı; ortak cihazda karışmasın diye kullanıcı başına tutulur
+const seenKey = () => `${SEEN}.${auth.currentUser?.uid || ''}`;
+function markSeen(t) { try { localStorage.setItem(seenKey(), String(t)); } catch { /* yoksay */ } }
 
-// Menü düğmesinde okunmamış mesaj noktası
+// Sohbet düğmesinin köşesinde okunmamış mesaj sayısı (balon)
 export function watchUnread(el) {
-  return onSnapshot(lastQuery(1), (s) => {
-    const m = s.docs[0]?.data({ serverTimestamps: 'estimate' });
+  return onSnapshot(lastQuery(100), (s) => {
     let seen = 0;
-    try { seen = Number(localStorage.getItem(SEEN)) || 0; } catch { /* yoksay */ }
-    el.classList.toggle('unread', !!m && m.uid !== auth.currentUser?.uid && millis(m) > seen);
+    try { seen = Number(localStorage.getItem(seenKey())) || 0; } catch { /* yoksay */ }
+    const n = s.docs.map((d) => d.data({ serverTimestamps: 'estimate' }))
+      .filter((m) => m.uid !== auth.currentUser?.uid && millis(m) > seen).length;
+    if (n) el.dataset.unread = n > 99 ? '99+' : String(n);
+    else delete el.dataset.unread;
+    el.setAttribute('aria-label', n ? `Sohbet, ${n} okunmamış mesaj` : 'Sohbet');
   }, () => {});
 }
 
@@ -274,16 +279,21 @@ export function chatView(main, _args, ctx) {
     if (n) { myName = n; nameEl.textContent = n; }
   }).catch(() => {});
 
+  // Uygulama arka plandayken gelen mesajlar okunmuş sayılmaz
+  function seeAll() { if (msgs.length && document.visibilityState === 'visible') markSeen(millis(msgs[msgs.length - 1])); }
+  document.addEventListener('visibilitychange', seeAll);
+
   const unsub = onSnapshot(lastQuery(100), (s) => {
     msgs = s.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).reverse();
     render();
-    if (msgs.length) markSeen(millis(msgs[msgs.length - 1]));
+    seeAll();
   }, (e) => { console.error(e); list.replaceChildren(h('div', { class: 'chat-day' }, 'Sohbet açılamadı: ' + (e.code || e.message))); });
   window.addEventListener('resize', stick);
 
   return () => {
     unsub(); if (rec) rec.abort();
     window.removeEventListener('resize', stick);
+    document.removeEventListener('visibilitychange', seeAll);
     document.body.classList.remove('chat-on');
   };
 }

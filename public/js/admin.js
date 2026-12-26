@@ -15,6 +15,7 @@ import {
 import { computeStats, itemsText, orderDrinkCount } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 import { ic } from './icons.js';
+import { watchUnread } from './chat.js';
 import { releaseList } from './release-notes.js';
 import { lunchTab, lunchView } from './lunch.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
@@ -67,6 +68,8 @@ function panel(main, startTab) {
   const subs = new Set();
 
   const tabsBar = h('div', { class: 'tabs' });
+  const chatTab = h('button', { class: 'tab chat-tab', onclick: () => { location.hash = '#/chat'; } }, ic('chat'), ' Sohbet');
+  const unsubUnread = watchUnread(chatTab);
   const banner = h('button', { class: 'new-banner hidden', type: 'button', onclick: () => { switchTab('orders'); window.scrollTo(0, 0); } });
   const body = h('div');
   const callBox = h('div', { class: 'call-box' });
@@ -261,11 +264,12 @@ function panel(main, startTab) {
   function renderTabs() {
     const n = newCount();
     renderBanner();
-    tabsBar.replaceChildren(...tabs.map(([k, label, icn]) => h('button', {
+    const buttons = tabs.map(([k, label, icn]) => h('button', {
       class: 'tab' + (k === 'alerts' ? ' tab-red' : '') + (k === current ? ' on' : ''),
       onclick: () => switchTab(k)
-    }, ic(icn), ' ' + label, k === 'orders' && n > 0 ? h('span', { class: 'cnt' }, n) : null)),
-      h('button', { class: 'tab', onclick: () => { location.hash = '#/chat'; } }, ic('chat'), ' Sohbet'),
+    }, ic(icn), ' ' + label, k === 'orders' && n > 0 ? h('span', { class: 'cnt' }, n) : null));
+    buttons.splice(1, 0, chatTab); // Sohbet, balonu görünsün diye Siparişler'in yanında
+    tabsBar.replaceChildren(...buttons,
       ...(session.isAdmin ? [] : [
         h('span', { class: 'muted', style: { alignSelf: 'center', padding: '0 10px', whiteSpace: 'nowrap' } },
           staffIcon(session.staffGender), ` ${session.staffName}`),
@@ -374,6 +378,7 @@ function panel(main, startTab) {
 
   return () => {
     dead = true;
+    unsubUnread();
     stationUnsubs.forEach((u) => u());
     clearInterval(dayTimer);
     clearInterval(alarmTimer);
