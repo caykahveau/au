@@ -1,7 +1,8 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
-  ['2.12.0', '26.12.2026 21:37', [
+  ['2.12.0', '27.12.2026 10:09', [
+    'Ana ekranda uygulamayı açık tutan kişi sayısı gösteriliyor ("… kişi uygulamada").',
     'Yeni: Sohbet bölümü. Herkes tek ortak odada yazışabiliyor; mesajlara emoji ile tepki verilebiliyor.',
     'Sohbete fotoğraf ve dosya (en fazla 650 KB) eklenebiliyor, sesle yazılabiliyor, görünen ad değiştirilebiliyor.',
     'Sipariş menüsü, kaydırmaya gerek kalmadan tek ekrana sığacak şekilde küçültüldü.',

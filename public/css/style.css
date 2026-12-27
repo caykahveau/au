@@ -511,7 +511,10 @@ audio { width: 100%; }
 
 /* Ana ekrandaki kişi kartı */
 .who-card { margin-bottom: 12px; flex-wrap: nowrap; }
-.who-card > b { min-width: 0; overflow-wrap: anywhere; }
+.who-name { min-width: 0; overflow-wrap: anywhere; }
+.active-count { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: #1e7d34; }
+.active-count[hidden] { display: none; }
+.active-count::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 .who-actions { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .sheet-body .stack > b { display: block; }
 

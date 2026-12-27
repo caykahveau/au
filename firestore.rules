@@ -143,6 +143,15 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
     }
 
+    // ---------- Aktif kullanıcı sayacı (yalnızca son görülme zamanı; ad yok) ----------
+    match /activity/{uid} {
+      allow read: if isAllowed();
+      allow create, update: if (isAllowed() || isPress()) && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['lastSeen'])
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if isAdmin();
+    }
+
     // ---------- Arka plan bildirim jetonları (cihaz başına bir belge; belge kimliği = FCM jetonu) ----------
     // Yalnızca yönetici/görevli kendi hesabına bağlı jeton yazar; bildirimi sunucu (Admin SDK) gönderir.
     match /pushTokens/{token} {

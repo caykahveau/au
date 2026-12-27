@@ -12,6 +12,7 @@ import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
+import { activeCount } from './activity.js';
 import { stationStatus } from './station-status.js';
 import { voiceSupported, voiceMessageModal } from './voice-msg.js';
 import { itemsText } from './stats.js';
@@ -112,8 +113,9 @@ export function homeView(main, _args, ctx) {
   let orderingOpen = true;
   const banner = h('div');
 
+  const active = activeCount();
   const who = h('div', { class: 'card who-card' },
-    h('b', {}, id.name),
+    h('div', { class: 'who-name' }, h('b', {}, id.name), active.el),
     h('div', { class: 'who-actions' },
       h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Ayarlar', title: 'Ayarlar', onclick: () => accountSettings(id) }, ic('gear', 24)),
       h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Çıkış', title: 'Çıkış', onclick: async () => {
@@ -176,7 +178,7 @@ export function homeView(main, _args, ctx) {
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.') : '');
     fitHome();
   }, () => {});
-  return () => { unsubApp(); unsubUnread(); window.removeEventListener('resize', fitHome); document.body.classList.remove('tight'); };
+  return () => { unsubApp(); unsubUnread(); active.stop(); window.removeEventListener('resize', fitHome); document.body.classList.remove('tight'); };
 }
 
 // ============================================================

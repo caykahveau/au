@@ -7,6 +7,7 @@ import { APP_VERSION, APP_DATE, APP_TIME, APP_CREDIT } from './version.js';
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
 import { startUpdateCheck } from './update-check.js';
+import { setActivityUser } from './activity.js';
 
 const app = document.getElementById('app');
 const back = h('a', { class: 'back hidden', href: '#/', 'aria-label': 'Geri' }, '‹');
@@ -160,6 +161,7 @@ onSession((s) => {
   if (sig !== lastSig) {
     const first = lastSig === '';
     lastSig = sig;
+    setActivityUser(s.member || s.isAdmin || s.isStaff || s.isPress ? s.user.uid : null);
     restartReadyWatcher();
     if (!first) render();
   }
