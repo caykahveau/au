@@ -78,6 +78,7 @@ const routes = [
   [/^#\/chat$/, () => import('./chat.js').then((m) => m.chatView)],
   [/^#\/press$/, () => import('./press.js').then((m) => m.pressView)],
   [/^#\/press-call$/, () => import('./press.js').then((m) => m.pressCallView)],
+  [/^#\/help$/, () => import('./help.js').then((m) => m.helpView)],
   [/^#\/feedback$/, () => import('./feedback.js').then((m) => m.feedbackView)],
   [/^#\/lunch$/, () => import('./lunch.js').then((m) => m.lunchView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],

@@ -144,6 +144,7 @@ export function homeView(main, _args, ctx) {
   const who = h('div', { class: 'card who-card' },
     h('div', { class: 'who-name' }, h('b', {}, id.name), active.el),
     h('div', { class: 'who-actions' },
+      h('a', { class: 'who-btn', href: '#/help', 'aria-label': 'Nasıl kullanılır?', title: 'Nasıl kullanılır?' }, ic('help', 24)),
       h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Ayarlar', title: 'Ayarlar', onclick: () => accountSettings(id) }, ic('gear', 24)),
       h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Çıkış', title: 'Çıkış', onclick: async () => {
         try { await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
