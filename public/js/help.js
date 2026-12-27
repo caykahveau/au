@@ -30,6 +30,7 @@ const SECTIONS = [
   ]],
   ['lunch', 'Öğle yemeği ve duyurular', [
     'Alt menüdeki "Öğle yemeği"nden yemek listesini görün.',
+    'Arama kutusuna yemek adı yazarak o yemeğin hangi günlerde olduğunu görün.',
     'Duyuru olduğunda ana ekranın üstünde bir şerit çıkar; dokunarak tamamını okuyun.'
   ]],
   ['chat', 'Sohbet', [

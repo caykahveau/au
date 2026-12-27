@@ -466,6 +466,7 @@ svg.ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: ro
 .lunch-day[open] .chevron { transform: rotate(180deg); }
 .lunch-day ul { margin: 0; padding: 4px 14px; list-style: none; border-top: 1px solid var(--line); }
 .lunch-day li { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
+.lunch-day li.hit .dish-name { background: #ffe58a; border-radius: 6px; padding: 2px 6px; }
 .lunch-day li + li { border-top: 1px dashed var(--line); }
 .lunch-day .dish-icon { flex: none; width: 46px; height: 46px; border-radius: 50%; background: #fdf3dc; display: grid; place-items: center; color: #8a5a00; }
 .lunch-day .dish-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
