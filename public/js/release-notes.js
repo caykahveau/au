@@ -1,7 +1,8 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
-  ['2.12.0', '27.12.2026 10:26', [
+  ['2.12.0', '27.12.2026 10:47', [
+    'Çağrı kayıtlarında ve "son görülme" bilgisinde saatin yanında tarih de gösteriliyor.',
     'Basın görevlisi çağır ekranında görevlilerin açık/kapalı durumu ve son görülme zamanı gösteriliyor.',
     'Basın görevlisi çağır ve Personel çağır bölümlerinde önceki talepler kapalı bir başlık altında toplanıyor.',
     'Ana ekranda uygulamayı açık tutan kişi sayısı gösteriliyor ("… kişi uygulamada").',

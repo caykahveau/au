@@ -68,6 +68,8 @@ export function toDate(ts) {
   if (ts instanceof Date) return ts;
   return null;
 }
+// Gün değişince karışmasın diye saat her zaman tarihle birlikte
+export const fmtDateTime = (d) => d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ' ' + fmtTime(d);
 export function fmtTime(ts) {
   const d = toDate(ts);
   return d ? d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '…';

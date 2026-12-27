@@ -3,7 +3,7 @@ import {
   db, auth, session, createStaffAccount, staffEmail, normalizeUsername, setUserPassword, signOut, updatePassword,
   collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, limit, serverTimestamp
 } from './firebase.js';
-import { h, toast, modal, fmtTime, toDate, bell, soundOn } from './util.js';
+import { h, toast, modal, fmtDateTime, toDate, bell, soundOn } from './util.js';
 import { ic } from './icons.js';
 import { dataOf, normalizePhone, prettyPhone } from './data.js';
 import { leaveActivity } from './activity.js';
@@ -13,18 +13,11 @@ const KINDS = { photo: 'Fotoğraf', video: 'Video' };
 const STATE = { open: 'Gönderildi', seen: 'İlgileniliyor', done: 'Tamamlandı', cancelled: 'İptal edildi' };
 const OPEN = ['open', 'seen'];
 const FRESH_MS = 150000; // görevlinin ekranı açıkken 60 sn'de bir haber gelir
-const seenText = (d) => {
-  if (!d) return 'henüz görülmedi';
-  const day = d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ' ';
-  return 'son görülme ' + day + fmtTime(d);
-};
+const seenText = (d) => (d ? 'son görülme ' + fmtDateTime(d) : 'henüz görülmedi');
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
 const millis = (c) => toDate(c.createdAt)?.getTime() || Date.now();
 const newestFirst = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).sort((a, b) => millis(b) - millis(a));
-const when = (c) => {
-  const d = toDate(c.createdAt) || new Date();
-  return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ' ') + fmtTime(d);
-};
+const when = (c) => fmtDateTime(toDate(c.createdAt) || new Date());
 
 // 05xx… / 5xx… / 90… biçimlerini uluslararası numaraya çevirir
 const intl = (phone) => {

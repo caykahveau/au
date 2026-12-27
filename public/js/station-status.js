@@ -1,16 +1,12 @@
 // Kullanıcıya çay ocağında uygulaması açık görevli olup olmadığını (ve son görülmeyi) gösterir.
 // /stationStatus belgelerinde ad yoktur: yalnızca ocak, açık/kapalı ve son görülme zamanı.
 import { db, collection, doc, onSnapshot } from './firebase.js';
-import { h, fmtTime, toDate } from './util.js';
+import { h, fmtDateTime, toDate } from './util.js';
 
 const DEFAULT_STATIONS = ['Makam Çay Ocağı', 'Yemekhane Çay Ocağı'];
 const FRESH_MS = 150000; // görevli ekranı açıkken 60 sn'de bir haber verir
 
-const seenText = (d) => {
-  if (!d) return 'henüz görülmedi';
-  const sameDay = d.toDateString() === new Date().toDateString();
-  return 'son görülme ' + (sameDay ? '' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ' ') + fmtTime(d);
-};
+const seenText = (d) => (d ? 'son görülme ' + fmtDateTime(d) : 'henüz görülmedi');
 
 // Kişinin ocağı seçiliyse yalnızca o ocak, değilse bütün ocaklar gösterilir.
 export function stationStatus(userId, onPaint) {

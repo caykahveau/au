@@ -1,6 +1,6 @@
 import { releasePush } from './push.js';
 // Müşteri tarafı ekranları: ana ekran, kimlik, menü, sepet, onay, siparişlerim.
-import { h, toast, modal, fmtTime, avatar, beep, fmtDay, dayKey } from './util.js';
+import { h, toast, modal, fmtTime, fmtDateTime, avatar, beep, fmtDay, dayKey } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
   db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where, updateDoc, deleteField
@@ -249,7 +249,9 @@ function callModal(id) {
       if (st === 'cancelled') wait = Math.max(0, CALL_COOLDOWN - age);
     }
     if (info.childElementCount && (st === 'done' || (st === 'open' && !today)) && !sawOpen) {
-      pastBody.replaceChildren(...[...info.children].filter((n) => n !== past));
+      pastBody.replaceChildren(
+        ...(call.createdAt ? [h('div', { class: 'muted small' }, fmtDateTime(new Date(toMs(call.createdAt))))] : []),
+        ...[...info.children].filter((n) => n !== past));
       info.replaceChildren(past);
     }
     cancelBtn.style.display = st === 'open' ? '' : 'none';
