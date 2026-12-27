@@ -7,10 +7,9 @@ const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.messag
 const rows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
 const active = (n) => (toDate(n.until)?.getTime() || 0) > Date.now();
 const latest = () => query(collection(db, 'announcements'), orderBy('createdAt', 'desc'), limit(20));
-const lastDay = (n) => toDate(n.until).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
 const item = (n, actions) => h('div', { class: 'press-card st-seen' },
   h('div', { class: 'fb-text' }, n.text),
-  h('div', { class: 'muted small' }, `${fmtDateTime(toDate(n.createdAt) || new Date())} · ${lastDay(n)} sonuna kadar`),
+  h('div', { class: 'muted small' }, `Yayın: ${fmtDateTime(toDate(n.createdAt) || new Date())} · Bitiş: ${fmtDateTime(toDate(n.until))}`),
   actions || null);
 
 // Tek satırlık duyuru şeridi: dokununca bütün geçerli duyurular açılır.
@@ -36,14 +35,15 @@ export function newsBar(onPaint) {
 export function newsTab(box) {
   const today = dayKey();
   const text = h('textarea', { class: 'input', maxlength: '300', rows: '3', placeholder: 'Örn: Yemekhane Çay Ocağı bugün 14.00\'te kapanacaktır.', 'aria-label': 'Duyuru metni' });
-  const until = h('input', { class: 'input', type: 'date', value: today, min: today, 'aria-label': 'Son gün' });
+  const until = h('input', { class: 'input', type: 'date', value: today, min: today, 'aria-label': 'Bitiş tarihi' });
+  const clock = h('input', { class: 'input', type: 'time', value: '23:59', 'aria-label': 'Bitiş saati' });
   const notify = h('input', { type: 'checkbox' });
   const add = h('button', { class: 'btn big', type: 'submit' }, 'Yayınla');
   const form = h('form', { class: 'card stack', style: { maxWidth: '520px' }, onsubmit: async (e) => {
     e.preventDefault();
-    const end = new Date(until.value + 'T23:59:59');
+    const end = new Date(`${until.value}T${clock.value || '23:59'}`);
     if (!text.value.trim()) { toast('Duyuru metnini yazın', 'err'); return; }
-    if (!(end.getTime() > Date.now())) { toast('Bugün ya da ileri bir tarih seçin', 'err'); return; }
+    if (!(end.getTime() > Date.now())) { toast('Bitiş tarihi ve saati ileri bir zaman olmalı', 'err'); return; }
     add.disabled = true;
     try {
       await addDoc(collection(db, 'announcements'), { text: text.value.trim(), until: end, notify: notify.checked, createdAt: serverTimestamp() });
@@ -51,7 +51,9 @@ export function newsTab(box) {
       toast('Duyuru yayınlandı', 'ok');
     } catch (err) { errToast(err); }
     add.disabled = false;
-  } }, text, h('label', { class: 'stack' }, h('b', {}, 'Son gün'), until),
+  } }, text, h('div', { class: 'news-end' },
+    h('label', { class: 'stack' }, h('b', {}, 'Bitiş tarihi'), until),
+    h('label', { class: 'stack' }, h('b', {}, 'Bitiş saati'), clock)),
   h('label', { class: 'pick' }, notify, h('span', {}, 'Telefonlara bildirim de gönder')), add);
   const list = h('div', { class: 'stack', style: { marginTop: '12px' } });
   box.append(form, list);

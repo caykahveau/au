@@ -118,7 +118,7 @@ function accountSettings(id) {
 
   const pushBox = pushButton('Bildirimleri aç');
   let close = () => {};
-  const report = h('button', { class: 'btn ghost', type: 'button', style: { width: '100%' }, onclick: () => { close(); location.hash = '#/feedback'; } }, ic('note'), ' Öneri / sorun bildir');
+  const report = h('button', { class: 'btn report-btn', type: 'button', style: { width: '100%' }, onclick: () => { close(); location.hash = '#/feedback'; } }, ic('edit'), ' Öneri / sorun bildir');
 
   close = modal('Ayarlar', h('div', { class: 'stack' },
     report,
@@ -184,6 +184,7 @@ export function homeView(main, _args, ctx) {
     h('nav', { class: 'bottom-nav', 'aria-label': 'Alt menü' },
       h('a', { href: '#/lunch' }, ic('lunch', 26), h('span', {}, 'Öğle yemeği')),
       chatLink,
+      h('a', { class: 'report-link', href: '#/feedback', 'aria-label': 'Öneri / sorun bildir' }, ic('edit', 26), h('span', {}, 'Öneri')),
       h('a', { href: '#/my' }, ic('list', 26), h('span', {}, 'Siparişlerim')),
       session.isAdmin ? h('a', { href: '#/admin' }, ic('chart', 26), h('span', {}, 'Yönetim')) : null)
   );

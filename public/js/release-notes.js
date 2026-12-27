@@ -1,7 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
-  ['2.12.0', '27.12.2026 15:53', [
+  ['2.12.0', '27.12.2026 16:03', [
+    'Duyurularda bitiş tarihiyle birlikte bitiş saati de seçiliyor.',
+    '"Öneri / sorun bildir" alt menüye ve Ayarlar\'a logodaki altın sarısı düğme olarak eklendi.',
     'Yeni: Duyurular. Yönetici "Duyuru" sekmesinden yayınlıyor, süresi dolunca kalkıyor; istenirse telefonlara bildirim gidiyor.',
     'Yeni: Ayarlar\'da "Öneri / sorun bildir". Yönetici "Sorunlar" sekmesinden yanıt yazıyor.',
     'Personel çağrısına yanıt verildiğinde ya da ilgilenildiğinde çağırana telefon bildirimi gidiyor (bildirim izni verenlere).',

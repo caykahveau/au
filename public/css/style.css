@@ -670,3 +670,13 @@ body.tight:has(.news-bar:not([hidden])) .home-head ~ .stack { gap: 4px; }
 body.tight:has(.news-bar:not([hidden])) .home-head ~ .stack .tile { padding-top: 2px; padding-bottom: 2px; }
 body.tight:has(.news-bar:not([hidden])) .home-head { margin-bottom: 3px; }
 body.tight:has(.news-bar:not([hidden])) .home-head .home-logo { width: 34px; height: 34px; }
+
+/* Öneri / sorun düğmesi logodaki altın sarısı: gözden kaçmasın */
+.bottom-nav a.report-link { color: var(--brand-dark); background: #e0c078; }
+.bottom-nav a.report-link:active { background: #d2ae5e; }
+.btn.report-btn { background: #e0c078; border-color: #e0c078; color: var(--brand-dark); }
+/* Alt menüde beş düğme dar telefonda tek satırda kalsın */
+.bottom-nav a { min-width: 0; white-space: nowrap; }
+@media (max-width: 400px) { .bottom-nav { padding-left: 2px; padding-right: 2px; } .bottom-nav a { font-size: .7rem; letter-spacing: -.01em; } }
+.news-end { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.news-end .input { min-width: 0; padding-left: 8px; padding-right: 6px; }
