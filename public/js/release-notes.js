@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.13.1', '27.12.2026 21:32', [
+    'Sohbetteki dosyaları indirme düzeltildi. iPhone\'da "Kaydet / Paylaş" düğmesi açılıyor.'
+  ]],
   ['2.13.0', '27.12.2026 17:01', [
     'Yeni: "Nasıl kullanılır?" rehberi. Ana ekranda isim kartındaki "?" düğmesinden açılıyor.'
   ]],

@@ -79,7 +79,31 @@ async function prepareFile(file) {
 }
 
 const sizeText = (n) => (n > 1024 * 1024 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const fileLink = (name, data) => h('a', { class: 'btn big', href: data, download: name }, ic('download'), ' İndir');
+// data: adresleri bazı telefonlarda (özellikle ana ekrandan açılan iPhone uygulamasında) indirilemediği için dosyaya çevrilir.
+function toFile(name, data) {
+  const comma = data.indexOf(',');
+  const type = data.slice(5, comma).split(';')[0] || 'application/octet-stream';
+  const bytes = Uint8Array.from(atob(data.slice(comma + 1)), (c) => c.charCodeAt(0));
+  return new File([bytes], name, { type });
+}
+const isIos = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+// iPhone / iPad'de paylaşım penceresi ("Dosyalara Kaydet"), diğer cihazlarda indirme bağlantısı.
+function fileAction(name, data) {
+  const file = toFile(name, data);
+  if (isIos() && navigator.canShare?.({ files: [file] })) {
+    const el = h('button', { class: 'btn big', type: 'button', onclick: async () => {
+      try { await navigator.share({ files: [file] }); } catch (e) {
+        if (e.name !== 'AbortError') { console.error(e); toast('Dosya paylaşılamadı', 'err'); }
+      }
+    } }, ic('download'), ' Kaydet / Paylaş');
+    return { el, release: () => {} };
+  }
+  const url = URL.createObjectURL(file);
+  const el = h('a', { class: 'btn big', href: url, download: name }, ic('download'), ' İndir');
+  // İndirme başlamadan adres silinmesin
+  return { el, release: () => setTimeout(() => URL.revokeObjectURL(url), 60000) };
+}
 
 export function chatView(main, _args, ctx) {
   ctx.setTitle('Sohbet', session.member ? '#/' : '#/admin');
@@ -216,7 +240,8 @@ export function chatView(main, _args, ctx) {
       const data = snap.exists() ? String(snap.data().data || '') : '';
       if (!data.startsWith('data:')) { toast('Dosya bulunamadı', 'err'); return; }
       const isImage = /^data:image\/(jpeg|png|webp|gif);/.test(data);
-      modal(m.file.name, h('div', { class: 'stack' }, isImage ? h('img', { class: 'chat-full', src: data, alt: m.file.name }) : null, fileLink(m.file.name, data)));
+      const action = fileAction(m.file.name, data);
+      modal(m.file.name, h('div', { class: 'stack' }, isImage ? h('img', { class: 'chat-full', src: data, alt: m.file.name }) : null, action.el), { onClose: action.release });
     } catch (e) { console.error(e); toast('Dosya açılamadı', 'err'); }
   }
 
