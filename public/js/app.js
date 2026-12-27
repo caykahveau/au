@@ -161,7 +161,7 @@ onSession((s) => {
   if (sig !== lastSig) {
     const first = lastSig === '';
     lastSig = sig;
-    setActivityUser(s.member || s.isAdmin || s.isStaff || s.isPress ? s.user.uid : null);
+    setActivityUser(s.member || s.isAdmin || s.isStaff || s.isPress ? s.user.uid : null, s.isPress);
     restartReadyWatcher();
     if (!first) render();
   }

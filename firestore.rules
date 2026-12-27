@@ -143,11 +143,12 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
     }
 
-    // ---------- Aktif kullanıcı sayacı (yalnızca son görülme zamanı; ad yok) ----------
+    // ---------- Uygulamadaki kişi sayacı ve basın görevlisi durumu (ad yok) ----------
     match /activity/{uid} {
       allow read: if isAllowed();
       allow create, update: if (isAllowed() || isPress()) && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['lastSeen'])
+        && request.resource.data.keys().hasOnly(['lastSeen', 'visible'])
+        && request.resource.data.get('visible', true) is bool
         && request.resource.data.lastSeen == request.time;
       allow delete: if isAdmin();
     }

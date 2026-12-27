@@ -6,11 +6,18 @@ import {
 import { h, toast, modal, fmtTime, toDate, bell, soundOn } from './util.js';
 import { ic } from './icons.js';
 import { dataOf, normalizePhone, prettyPhone } from './data.js';
+import { leaveActivity } from './activity.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 
 const KINDS = { photo: 'Fotoğraf', video: 'Video' };
 const STATE = { open: 'Gönderildi', seen: 'İlgileniliyor', done: 'Tamamlandı', cancelled: 'İptal edildi' };
 const OPEN = ['open', 'seen'];
+const FRESH_MS = 150000; // görevlinin ekranı açıkken 60 sn'de bir haber gelir
+const seenText = (d) => {
+  if (!d) return 'henüz görülmedi';
+  const day = d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ' ';
+  return 'son görülme ' + day + fmtTime(d);
+};
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
 const millis = (c) => toDate(c.createdAt)?.getTime() || Date.now();
 const newestFirst = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).sort((a, b) => millis(b) - millis(a));
@@ -52,7 +59,29 @@ export function pressCallView(main, _args, ctx) {
   const msg = h('textarea', { class: 'input', maxlength: '200', rows: '2', placeholder: 'Not (isteğe bağlı): yer, saat, etkinlik…' });
   const pick = h('div', { class: 'stack' });
   const mine = h('div', { class: 'stack' });
-  main.append(pick, mine);
+  const status = h('div', { class: 'ocak-status' });
+  main.append(status, pick, mine);
+
+  // Görevlilerin uygulaması açık mı, en son ne zaman görüldü
+  const seen = new Map(); // görevli uid -> /activity belgesi
+  const watching = new Map(); // görevli uid -> dinlemeyi bırakma
+  function paintStatus() {
+    status.replaceChildren(...officers.filter((o) => o.active !== false && seen.has(o.id)).map((o) => {
+      const d = seen.get(o.id);
+      const last = toDate(d?.lastSeen);
+      const open = !!last && d.visible !== false && Date.now() - last.getTime() < FRESH_MS;
+      return h('div', { class: 'ocak-line ' + (open ? 'open' : 'closed') },
+        h('b', {}, `${o.name} (${KINDS[o.kind] || ''}): ${open ? 'açık' : 'kapalı'}`), h('span', {}, seenText(last)));
+    }));
+  }
+  function watchOfficers() {
+    officers.filter((o) => !watching.has(o.id)).forEach((o) => {
+      watching.set(o.id, onSnapshot(doc(db, 'activity', o.id), (s) => { seen.set(o.id, s.data({ serverTimestamps: 'estimate' }) || null); paintStatus(); },
+        (e) => console.warn('Görevli durumu okunamadı', e)));
+    });
+    paintStatus();
+  }
+  const tick = setInterval(paintStatus, 15000);
 
   async function send(o, btn) {
     btn.disabled = true;
@@ -98,14 +127,24 @@ export function pressCallView(main, _args, ctx) {
   }
   paint();
 
-  const unsubOfficers = onSnapshot(collection(db, 'press'), (s) => { officers = s.docs.map(dataOf).sort((a, b) => String(a.name).localeCompare(String(b.name), 'tr')); loaded = true; paint(); },
+  const unsubOfficers = onSnapshot(collection(db, 'press'), (s) => { officers = s.docs.map(dataOf).sort((a, b) => String(a.name).localeCompare(String(b.name), 'tr')); loaded = true; paint(); watchOfficers(); },
     (e) => { console.warn(e); denied = true; paint(); });
+  // Bugünün bekleyen çağrısı açıkta durur; öncekiler kapalı bir başlığın altında toplanır
+  const pastTitle = h('summary');
+  const pastList = h('div', { class: 'stack' });
+  const past = h('details', { class: 'past-box' }, pastTitle, pastList);
+  const myCard = (c) => callCard(c, c.officerName,
+    c.status === 'open' ? [h('button', { class: 'btn sm ghost', type: 'button', onclick: () => updateDoc(doc(db, 'pressCalls', c.id), { status: 'cancelled' }).catch(errToast) }, 'İptal et')] : []);
   const unsubMine = onSnapshot(query(collection(db, 'pressCalls'), where('ownerUid', '==', uid)), (s) => {
-    const list = newestFirst(s).slice(0, 5);
-    mine.replaceChildren(...(list.length ? [h('b', { style: { marginTop: '6px' } }, 'Çağrılarım'), ...list.map((c) => callCard(c, c.officerName,
-      c.status === 'open' ? [h('button', { class: 'btn sm ghost', type: 'button', onclick: () => updateDoc(doc(db, 'pressCalls', c.id), { status: 'cancelled' }).catch(errToast) }, 'İptal et')] : []))] : []));
+    const all = newestFirst(s);
+    const today = new Date().toDateString();
+    const active = all.filter((c) => OPEN.includes(c.status) && new Date(millis(c)).toDateString() === today);
+    const old = all.filter((c) => !active.includes(c)).slice(0, 5);
+    pastTitle.textContent = `Önceki çağrılarım (${old.length})`;
+    pastList.replaceChildren(...old.map(myCard));
+    mine.replaceChildren(...active.map(myCard), ...(old.length ? [past] : []));
   }, (e) => console.warn(e));
-  return () => { unsubOfficers(); unsubMine(); };
+  return () => { unsubOfficers(); unsubMine(); clearInterval(tick); watching.forEach((u) => u()); };
 }
 
 // ============================================================
@@ -164,7 +203,7 @@ export function pressView(main, _args, ctx) {
           }
         } }, ic('key', 24)),
         h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Çıkış', onclick: async () => {
-          try { await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
+          try { await leaveActivity(); await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
         } }, ic('out', 24)))),
     pushBox, list);
   paintPush();

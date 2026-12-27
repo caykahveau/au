@@ -540,6 +540,8 @@ body:has(.bottom-nav) main { padding-bottom: 4px; }
 
 /* Sürüm notları (yönetici) */
 .release summary { cursor: pointer; padding: 4px 0; }
+.past-box > summary { cursor: pointer; padding: 8px 2px; font-weight: 700; color: var(--brand); }
+.past-box > div { margin-top: 4px; }
 .release ul { margin: 6px 0; padding-left: 20px; font-size: .9rem; display: grid; gap: 4px; }
 
 /* Sürüm bilgisi: yönetici dokununca notlar açılır */
@@ -624,6 +626,7 @@ body.tight .app-footer { padding-top: 2px; font-size: .7rem; }
 .ocak-status:empty { display: none; }
 .ocak-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 8px; font-size: .76rem; }
 .ocak-line b::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: currentColor; }
+.ocak-line b { min-width: 0; overflow-wrap: anywhere; }
 .ocak-line span { font-weight: 500; white-space: nowrap; }
 .ocak-line.open { background: #e7f6ee; color: #14532d; }
 .ocak-line.closed { background: #fde2e2; color: #b91c1c; }

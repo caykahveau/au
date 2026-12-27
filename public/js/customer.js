@@ -193,6 +193,10 @@ function callModal(id) {
   let unsub = () => {};
   const input = h('input', { class: 'input', maxlength: '100', placeholder: 'Kısa mesaj (isteğe bağlı)', autocomplete: 'off' });
   const info = h('div');
+  // Önceki (kapanmış) çağrı kapalı bir başlığın altında durur
+  const pastBody = h('div', { class: 'stack' });
+  const past = h('details', { class: 'past-box' }, h('summary', {}, 'Önceki çağrı'), pastBody);
+  let sawOpen = false; // bu pencere açıkken beklenen yanıt geldiyse açıkta göster
   const sendBtn = h('button', { class: 'btn big', type: 'button' });
   const cancelBtn = h('button', { class: 'btn sm ghost', type: 'button' }, 'Çağrıyı iptal et');
   const chips = h('div', { class: 'chips' });
@@ -230,6 +234,8 @@ function callModal(id) {
     const st = call && call.status;
     const age = ageMs();
     let wait = 0;
+    const today = !call?.createdAt || new Date(toMs(call.createdAt)).toDateString() === new Date().toDateString();
+    if (st === 'open' && today) sawOpen = true;
     if (st === 'open') {
       info.replaceChildren(h('div', { class: 'alert warn' }, ic('clock'), ' Çağrınız iletildi. Personel ilgilenecek.'),
         call.reply ? h('div', { class: 'alert ok' }, ic('note'), ` ${call.reply}`) : '');
@@ -241,6 +247,10 @@ function callModal(id) {
     } else {
       info.replaceChildren();
       if (st === 'cancelled') wait = Math.max(0, CALL_COOLDOWN - age);
+    }
+    if (info.childElementCount && (st === 'done' || (st === 'open' && !today)) && !sawOpen) {
+      pastBody.replaceChildren(...[...info.children].filter((n) => n !== past));
+      info.replaceChildren(past);
     }
     cancelBtn.style.display = st === 'open' ? '' : 'none';
     sendBtn.disabled = wait > 0;
