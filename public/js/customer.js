@@ -1,4 +1,4 @@
-import { releasePush } from './push.js';
+import { releasePush, pushSupport, pushPermission, hasToken, enablePush } from './push.js';
 // Müşteri tarafı ekranları: ana ekran, kimlik, menü, sepet, onay, siparişlerim.
 import { h, toast, modal, fmtTime, fmtDateTime, avatar, beep, fmtDay, dayKey } from './util.js';
 import { drinkArt } from './drink-art.js';
@@ -13,6 +13,7 @@ import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tati
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
 import { activeCount } from './activity.js';
+import { newsBar } from './news.js';
 import { stationStatus } from './station-status.js';
 import { voiceSupported, voiceMessageModal } from './voice-msg.js';
 import { itemsText } from './stats.js';
@@ -38,6 +39,24 @@ function importantDaysCard() {
     soon.length ? h('div', { class: 'special-soon' },
       h('div', { class: 'special-head small' }, 'Yaklaşan'),
       ...soon.map((i) => h('div', {}, h('b', {}, i.label), ' · ' + i.name))) : null);
+}
+
+// Bildirim izni düğmesi (izin zaten verilmişse boş kalır)
+function pushButton(label) {
+  const box = h('div');
+  const paint = () => {
+    const sup = pushSupport();
+    if (sup === 'need-install') { box.replaceChildren(h('p', { class: 'muted small', style: { margin: 0 } }, 'iPhone\'da bildirim için: Safari\'de Paylaş → "Ana Ekrana Ekle", sonra uygulamayı ana ekrandan açın.')); return; }
+    if (sup !== 'ok' || (pushPermission() === 'granted' && hasToken())) { box.replaceChildren(); return; }
+    box.replaceChildren(h('button', { class: 'btn sm ghost', type: 'button', style: { width: '100%' }, onclick: async () => {
+      try { await enablePush(); toast('Bildirimler açıldı', 'ok', 4000); } catch (e) {
+        if (e.code === 'push/denied') toast('Bildirim izni verilmedi. Telefonun site ayarlarından açabilirsiniz.', 'err', 5000); else errToast(e);
+      }
+      paint();
+    } }, ic('bell'), ' ' + label));
+  };
+  paint();
+  return box;
 }
 
 // Kişinin kendi ayarları: bağlı olduğu çay ocağı ve şifresi
@@ -97,7 +116,13 @@ function accountSettings(id) {
   };
   lockSupported().then((ok) => { if (ok) paintLock(); });
 
-  modal('Ayarlar', h('div', { class: 'stack' },
+  const pushBox = pushButton('Bildirimleri aç');
+  let close = () => {};
+  const report = h('button', { class: 'btn ghost', type: 'button', style: { width: '100%' }, onclick: () => { close(); location.hash = '#/feedback'; } }, ic('note'), ' Öneri / sorun bildir');
+
+  close = modal('Ayarlar', h('div', { class: 'stack' },
+    report,
+    pushBox,
     stationStatus(id.userId).el,
     h('b', {}, ic('glass'), ' Çay ocağım'),
     h('p', { class: 'muted small', style: { margin: 0 } }, 'Sipariş ve çağrılarınız seçtiğiniz ocağa gider. Değişiklik yeni siparişlerden itibaren geçerlidir.'),
@@ -112,6 +137,8 @@ export function homeView(main, _args, ctx) {
   const id = store.getIdentity();
   let orderingOpen = true;
   const banner = h('div');
+  let fitAgain = () => {};
+  const news = newsBar(() => fitAgain());
 
   const active = activeCount();
   const who = h('div', { class: 'card who-card' },
@@ -119,7 +146,7 @@ export function homeView(main, _args, ctx) {
     h('div', { class: 'who-actions' },
       h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Ayarlar', title: 'Ayarlar', onclick: () => accountSettings(id) }, ic('gear', 24)),
       h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Çıkış', title: 'Çıkış', onclick: async () => {
-        try { if (session.isAdmin) await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
+        try { await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
       } }, ic('out', 24))));
 
   const special = importantDaysCard();
@@ -140,7 +167,7 @@ export function homeView(main, _args, ctx) {
     h('div', { class: 'home-head' },
       h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
       h('h2', { class: 'home-org' }, 'Ankara Üniversitesi')),
-    banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who,
+    news.el, banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who,
     h('div', { class: 'stack' },
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, ic('cup', 34)), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
@@ -167,6 +194,7 @@ export function homeView(main, _args, ctx) {
     if (document.documentElement.scrollHeight > window.innerHeight + 1) document.body.classList.add('tight');
   });
   window.addEventListener('resize', fitHome);
+  fitAgain = fitHome;
   fitHome();
 
   const unsubApp = onSnapshot(doc(db, 'settings', 'app'), (s) => {
@@ -178,7 +206,7 @@ export function homeView(main, _args, ctx) {
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.') : '');
     fitHome();
   }, () => {});
-  return () => { unsubApp(); unsubUnread(); active.stop(); window.removeEventListener('resize', fitHome); document.body.classList.remove('tight'); };
+  return () => { unsubApp(); unsubUnread(); active.stop(); news.stop(); window.removeEventListener('resize', fitHome); document.body.classList.remove('tight'); };
 }
 
 // ============================================================
@@ -278,6 +306,9 @@ function callModal(id) {
   };
   cancelBtn.onclick = async () => { try { await cancelCall(); } catch (e) { errToast(e); } };
 
+  // Telefon kapalıyken de yanıtı alabilmek için bildirim izni
+  const pushBox = pushButton('Yanıt bildirimini aç');
+
   const uid = session.user && session.user.uid;
   if (uid) {
     unsub = onSnapshot(doc(db, 'calls', uid), (s) => {
@@ -290,7 +321,7 @@ function callModal(id) {
 
   modal(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, ic('bell', 30), 'Personel çağır'), h('div', { class: 'stack' },
     h('p', { class: 'muted', style: { margin: 0 } }, `${id.name}${id.qrName ? ' · ' + id.qrName : ''} olarak çağrılacak. Personelin ekranında zil çalar.`),
-    info, phraseRow, input, sendBtn, cancelBtn
+    info, phraseRow, input, sendBtn, cancelBtn, pushBox
   ), { onClose: () => { clearInterval(tick); unsub(); unsubPhrases(); } });
 }
 
@@ -816,5 +847,16 @@ export function startReadyWatcher() {
     prevCall = st;
   }, () => {});
 
-  return () => { stopOrders(); stopCall(); };
+  // Öneri / sorun bildirimine yanıt gelince haber ver
+  let replies = null;
+  const stopReports = onSnapshot(query(collection(db, 'feedback'), where('ownerUid', '==', uid)), (snap) => {
+    const cur = Object.fromEntries(snap.docs.map((d) => [d.id, d.data().reply || '']));
+    if (replies && Object.keys(cur).some((k) => cur[k] && cur[k] !== (replies[k] || ''))) {
+      toast(h('span', {}, ic('note'), ' Bildiriminize yanıt geldi (Ayarlar → Öneri / sorun bildir)'), 'ok', 9000);
+      beep();
+    }
+    replies = cur;
+  }, () => {});
+
+  return () => { stopOrders(); stopCall(); stopReports(); };
 }

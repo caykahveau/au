@@ -7,6 +7,7 @@ import { h, toast, modal, fmtDateTime, toDate, bell, soundOn } from './util.js';
 import { ic } from './icons.js';
 import { dataOf, normalizePhone, prettyPhone } from './data.js';
 import { leaveActivity } from './activity.js';
+import { newsBar } from './news.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 
 const KINDS = { photo: 'Fotoğraf', video: 'Video' };
@@ -184,7 +185,8 @@ export function pressView(main, _args, ctx) {
       } }, 'Bildirimleri aç')));
   }
 
-  main.append(
+  const news = newsBar();
+  main.append(news.el,
     h('div', { class: 'card who-card' }, h('b', {}, session.pressName),
       h('div', { class: 'who-actions' },
         h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Şifre değiştir', onclick: async () => {
@@ -211,7 +213,7 @@ export function pressView(main, _args, ctx) {
   }, errToast);
   // Bakılmamış çağrı varken 30 saniyede bir zil
   const alarm = setInterval(() => { if (soundOn() && calls?.some((c) => c.status === 'open')) bell(); }, 30000);
-  return () => { unsub(); clearInterval(alarm); };
+  return () => { unsub(); clearInterval(alarm); news.stop(); };
 }
 
 // ============================================================

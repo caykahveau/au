@@ -1,10 +1,10 @@
 // Basit PWA servis çalışanı: uygulama kabuğunu önbelleğe alır.
 // Firestore / Auth istekleri asla önbelleğe alınmaz (gerçek zamanlı veri).
-const CACHE = 'cay-kahve-v64';
+const CACHE = 'cay-kahve-v67';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/firebase.js', 'js/firebase-config.js', 'js/util.js','js/icons.js', 'js/release-notes.js', 'js/data.js',
-  'js/drink-art.js', 'js/version.js', 'js/update-check.js', 'js/chat.js', 'js/station-status.js', 'js/activity.js', 'js/press.js', 'js/store.js', 'js/customer.js', 'js/resmi-tatiller.js', 'js/admin.js', 'js/stats.js', 'js/login.js', 'js/lock.js', 'js/voice-msg.js', 'js/push.js', 'js/lunch.js', 'js/lunch-parse.js',
+  'js/drink-art.js', 'js/version.js', 'js/update-check.js', 'js/chat.js', 'js/station-status.js', 'js/activity.js', 'js/feedback.js', 'js/news.js', 'js/press.js', 'js/store.js', 'js/customer.js', 'js/resmi-tatiller.js', 'js/admin.js', 'js/stats.js', 'js/login.js', 'js/lock.js', 'js/voice-msg.js', 'js/push.js', 'js/lunch.js', 'js/lunch-parse.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/logo.png'
 ];
 

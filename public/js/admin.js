@@ -2,7 +2,7 @@
 import {
   auth, db, session, createStaffAccount, setUserPassword, staffEmail, normalizeUsername, updatePassword,
   collection, doc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where,
-  serverTimestamp, writeBatch, signOut, deleteField, getDoc
+  serverTimestamp, writeBatch, signOut, deleteField, getDoc, orderBy, limit
 } from './firebase.js';
 import {
   h, toast, modal, copyText, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
@@ -17,6 +17,8 @@ import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, release
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
 import { pressTab } from './press.js';
+import { feedbackTab } from './feedback.js';
+import { newsTab, newsBar } from './news.js';
 import { releaseList } from './release-notes.js';
 import { lunchTab, lunchView } from './lunch.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
@@ -54,7 +56,7 @@ export function adminView(main, [tab], ctx) {
 // ============================================================
 const TABS = [
   ['orders', 'Siparişler', 'list'], ['menu', 'Menü', 'cup'], ['users', 'Kişiler', 'users'],
-  ['calls', 'Çağrılar', 'bell'], ['alerts', 'Haber Ver', 'alert'], ['lunch', 'Yemek Listesi', 'lunch'], ['reports', 'Raporlar', 'chart'], ['staff', 'Görevliler', 'staff'], ['press', 'Basın', 'camera'], ['settings', 'Ayarlar', 'gear']
+  ['calls', 'Çağrılar', 'bell'], ['alerts', 'Haber Ver', 'alert'], ['lunch', 'Yemek Listesi', 'lunch'], ['reports', 'Raporlar', 'chart'], ['staff', 'Görevliler', 'staff'], ['press', 'Basın', 'camera'], ['news', 'Duyuru', 'alert'], ['feedback', 'Sorunlar', 'note'], ['settings', 'Ayarlar', 'gear']
 ];
 // Görevli yalnızca Siparişler sekmesini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
 const STAFF_TABS = TABS.filter(([k]) => k === 'orders' || k === 'lunch');
@@ -269,13 +271,24 @@ function panel(main, startTab) {
     banner.replaceChildren(ic('alert'), ` ${n} yeni sipariş bekliyor`);
   }
 
+  // Yanıt bekleyen öneri/sorun sayısı (yalnızca yönetici)
+  let openReports = 0;
+  const unsubReports = session.isAdmin
+    ? onSnapshot(query(collection(db, 'feedback'), orderBy('createdAt', 'desc'), limit(100)), (s) => { openReports = s.docs.filter((d) => !d.data().reply).length; renderTabs(); }, (e) => console.warn(e))
+    : () => {};
+  // Görevli de duyuruları görsün
+  const news = session.isAdmin ? null : newsBar();
+
+  if (news) body.before(news.el);
+
   function renderTabs() {
     const n = newCount();
     renderBanner();
     const buttons = tabs.map(([k, label, icn]) => h('button', {
       class: 'tab' + (k === 'alerts' ? ' tab-red' : '') + (k === current ? ' on' : ''),
       onclick: () => switchTab(k)
-    }, ic(icn), ' ' + label, k === 'orders' && n > 0 ? h('span', { class: 'cnt' }, n) : null));
+    }, ic(icn), ' ' + label, k === 'orders' && n > 0 ? h('span', { class: 'cnt' }, n) : null,
+      k === 'feedback' && openReports > 0 ? h('span', { class: 'cnt' }, openReports) : null));
     buttons.splice(1, 0, chatTab); // Sohbet, balonu görünsün diye Siparişler'in yanında
     tabsBar.replaceChildren(...buttons,
       ...(session.isAdmin ? [] : [
@@ -305,7 +318,7 @@ function panel(main, startTab) {
   function mountTab() {
     if (tabCleanup) { try { tabCleanup(); } catch (e) { console.error(e); } tabCleanup = null; }
     body.replaceChildren();
-    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, press: pressTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: session.isAdmin ? lunchTab : staffLunchTab }[current];
+    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, press: pressTab, news: newsTab, feedback: feedbackTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: session.isAdmin ? lunchTab : staffLunchTab }[current];
     tabCleanup = fn(body, P) || null;
   }
 
@@ -388,6 +401,8 @@ function panel(main, startTab) {
   return () => {
     dead = true;
     unsubUnread();
+    unsubReports();
+    if (news) news.stop();
     stationUnsubs.forEach((u) => u());
     clearInterval(dayTimer);
     clearInterval(alarmTimer);

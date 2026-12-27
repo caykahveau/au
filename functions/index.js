@@ -1,6 +1,6 @@
 // Yeni sipariş / personel çağrısı olduğunda görevli ve yönetici cihazlarına arka plan (Web Push) bildirimi gönderir.
 // Ekran kapalı olsa da bildirim gelir. Jetonlar /pushTokens/{token} belgelerinde tutulur.
-const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentWritten, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
@@ -34,7 +34,8 @@ async function activeTokens(station) {
   const stations = station ? await stationList() : [];
   for (const d of snap.docs) {
     const { uid, role } = d.data();
-    if (role === 'press') continue; // basın görevlisinin jetonu: sipariş bildirimi gitmez, silinmez de
+    // basın görevlisi ve kişi jetonları: sipariş bildirimi gitmez, silinmez de
+    if (role === 'press' || role === 'member') continue;
     let allowed = false;
     if (role === 'admin') {
       if (!adminCache.has(uid)) adminCache.set(uid, (await db.doc(`admins/${uid}`).get()).exists);
@@ -103,6 +104,32 @@ exports.notifyCall = onDocumentWritten({ document: 'calls/{uid}', region: REGION
     tag: `call-${event.params.uid}-${after.createdAt ? after.createdAt.toMillis() : Date.now()}`,
     url: './#/admin/orders'
   });
+});
+
+// Personel çağrısı yanıtlanınca (yazılı yanıt ya da "ilgilenildi") çağıranın cihazlarına bildirim gider.
+exports.notifyCallReply = onDocumentUpdated({ document: 'calls/{uid}', region: REGION }, async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  const replied = after.reply && after.reply !== before.reply;
+  const handled = before.status === 'open' && after.status === 'done';
+  if (!replied && !handled) return;
+  const snap = await db.collection('pushTokens').where('uid', '==', event.params.uid).get();
+  await send(snap.docs.map((d) => d.id), {
+    title: replied ? 'Personel yanıtladı' : 'Personel ilgileniyor',
+    body: String(replied ? after.reply : 'Çağrınız alındı.').slice(0, 240),
+    tag: `reply-${event.params.uid}-${after.createdAt ? after.createdAt.toMillis() : 0}`,
+    url: './#/'
+  });
+});
+
+// Duyuru: yönetici "bildirim de gönder" dediyse kayıtlı bütün cihazlara gider.
+exports.notifyAnnouncement = onDocumentCreated({ document: 'announcements/{id}', region: REGION }, async (event) => {
+  const a = event.data && event.data.data();
+  if (!a || a.notify !== true) return;
+  const tokens = (await db.collection('pushTokens').get()).docs.map((d) => d.id);
+  for (let i = 0; i < tokens.length; i += 500) {
+    await send(tokens.slice(i, i + 500), { title: 'Duyuru', body: String(a.text).slice(0, 240), tag: `news-${event.params.id}`, url: './#/' });
+  }
 });
 
 // Basın görevlisi çağrısı: yalnızca çağrılan görevlinin cihazlarına bildirim gider.

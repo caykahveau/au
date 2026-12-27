@@ -1,5 +1,5 @@
 // Web Push (Firebase Cloud Messaging): telefon ekranı kapalıyken / uygulama arka plandayken bile
-// yeni sipariş ve personel çağrısı bildirimi. Bildirimi sunucu tarafı (functions/index.js) gönderir.
+// yeni sipariş, personel çağrısı ve çağrıya verilen yanıt bildirimi. Bildirimi sunucu tarafı (functions/index.js) gönderir.
 import { app, db, session, doc, setDoc, deleteDoc, serverTimestamp } from './firebase.js';
 import { VAPID_KEY } from './firebase-config.js';
 
@@ -26,7 +26,7 @@ async function registerToken() {
   if (!token) throw new Error('Bildirim anahtarı alınamadı');
   await setDoc(doc(db, 'pushTokens', token), {
     uid: session.user.uid,
-    role: session.isAdmin ? 'admin' : session.isPress ? 'press' : 'staff',
+    role: session.isAdmin ? 'admin' : session.isPress ? 'press' : session.isStaff ? 'staff' : 'member',
     name: session.isAdmin ? 'Yönetici' : (session.staffName || session.pressName || ''),
     ua: navigator.userAgent.slice(0, 120),
     updatedAt: serverTimestamp()

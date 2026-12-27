@@ -655,3 +655,18 @@ body.tight .home-head ~ .stack { gap: 5px; }
 body.tight .home-head ~ .stack .tile { padding: 5px 12px; }
 body.tight .home-head ~ .stack .tile .ico { width: 36px; height: 36px; }
 body.tight .home-head ~ .stack .tile .ico svg { width: 24px; height: 24px; }
+
+/* ---------- Öneri / sorun ve duyuru ---------- */
+.fb-topics { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.news-bar { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 8px; padding: 8px 12px; border: 1px solid #f2d58a; border-radius: 12px; background: #fff7e0; color: #6b4b00; font: inherit; font-size: .85rem; font-weight: 700; text-align: left; cursor: pointer; }
+.news-bar[hidden] { display: none; }
+.news-bar svg { flex: none; }
+.news-bar span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.tight .news-bar { padding: 5px 10px; margin-bottom: 6px; }
+/* Duyuru varken dar ekranda (tatil kartıyla birlikte) ana ekran yine sığsın */
+body.tight .news-bar { padding: 3px 10px; margin-bottom: 4px; font-size: .78rem; }
+body.tight:has(.news-bar:not([hidden])) .home-head ~ .stack { gap: 4px; }
+body.tight:has(.news-bar:not([hidden])) .home-head ~ .stack .tile { padding-top: 2px; padding-bottom: 2px; }
+body.tight:has(.news-bar:not([hidden])) .home-head { margin-bottom: 3px; }
+body.tight:has(.news-bar:not([hidden])) .home-head .home-logo { width: 34px; height: 34px; }

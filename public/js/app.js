@@ -78,6 +78,7 @@ const routes = [
   [/^#\/chat$/, () => import('./chat.js').then((m) => m.chatView)],
   [/^#\/press$/, () => import('./press.js').then((m) => m.pressView)],
   [/^#\/press-call$/, () => import('./press.js').then((m) => m.pressCallView)],
+  [/^#\/feedback$/, () => import('./feedback.js').then((m) => m.feedbackView)],
   [/^#\/lunch$/, () => import('./lunch.js').then((m) => m.lunchView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],
   [/^#\/cart$/, () => import('./customer.js').then((m) => m.cartView)],
@@ -152,6 +153,8 @@ function restartReadyWatcher() {
   // Yalnızca kişi oturumlarında: kendi siparişi "Hazır" olunca uyar
   if (session.member) {
     import('./customer.js').then((m) => { if (!stopReady) stopReady = m.startReadyWatcher(); }).catch(() => {});
+    // Bildirim izni daha önce verildiyse bu cihazı hesaba bağla
+    if (!session.isAdmin) import('./push.js').then((m) => m.refreshPush()).catch((e) => console.warn('Bildirim jetonu yenilenemedi', e));
   }
 }
 startUpdateCheck();
