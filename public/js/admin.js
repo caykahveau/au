@@ -6,7 +6,7 @@ import {
 } from './firebase.js';
 import {
   h, toast, modal, copyText, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
-  minutesBetween, durText, toDate, beep, bell, soundOn, setSound, unlockAudio, resizeImage, avatar
+  minutesBetween, durText, toDate, bell, orderAlarm, soundSettingsModal, soundOn, setSound, unlockAudio, resizeImage, avatar
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
@@ -336,7 +336,7 @@ function panel(main, startTab) {
             const o = dataOf(ch.doc);
             if (o.status === 'new' && mineOrder(o)) {
               toast(h('span', {}, ic('alert'), ` Yeni sipariş #${o.number} — ${o.name}`), 'new', 6000);
-              if (soundOn()) beep();
+              if (soundOn()) orderAlarm();
             }
           }
         }
@@ -367,7 +367,7 @@ function panel(main, startTab) {
     } else { document.title = baseTitle; }
   }, 1000);
 
-  const alarmTimer = setInterval(() => { if (soundOn() && newCount() > 0) beep(); }, 30000);
+  const alarmTimer = setInterval(() => { if (soundOn() && newCount() > 0) orderAlarm(); }, 30000);
   // Cevaplanmayan personel çağrısı varken zil her 20 saniyede bir tekrar çalar.
   const callTimer = setInterval(() => { renderCalls(); if (soundOn() && openCalls.length > 0) bell(); }, 20000);
 
@@ -438,7 +438,7 @@ function ordersTab(box, P) {
     onchange: () => { date = dateInput.value || P.today(); subscribe(); } });
   const soundBtn = h('button', { class: 'btn sm ghost', onclick: () => {
     unlockAudio(); setSound(!soundOn()); paintSound();
-    if (soundOn()) beep();
+    if (soundOn()) orderAlarm();
   } });
   const paintSound = () => { soundBtn.replaceChildren(ic(soundOn() ? 'alert' : 'mute'), soundOn() ? ' Ses açık' : ' Ses kapalı'); };
   paintSound();
@@ -456,6 +456,7 @@ function ordersTab(box, P) {
     h('div', { class: 'toolbar' },
       h('button', { class: 'btn sm ghost', onclick: () => { date = P.today(); dateInput.value = date; subscribe(); } }, 'Bugün'),
       dateInput, soundBtn,
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: soundSettingsModal }, ic('gear'), ' Ses ayarı'),
       session.isAdmin ? h('button', { class: 'btn sm ghost', style: { color: 'var(--err)' }, onclick: clearDay }, ic('trash'), ' Günü temizle') : null),
     dayNote, filters, summary, list);
   paintDay();
@@ -1392,7 +1393,7 @@ function settingsTab(box, P) {
     try { await setDoc(doc(db, 'settings', 'app'), { orderingOpen: e.target.checked }, { merge: true }); } catch (err) { errToast(err); e.target.checked = !e.target.checked; }
   } });
   const soundSwitch = h('input', { type: 'checkbox', checked: soundOn(), onchange: (e) => {
-    unlockAudio(); setSound(e.target.checked); if (e.target.checked) beep();
+    unlockAudio(); setSound(e.target.checked); if (e.target.checked) orderAlarm();
   } });
 
   const waInput = h('input', { class: 'input', type: 'tel', inputmode: 'tel', placeholder: '905321234567' });
