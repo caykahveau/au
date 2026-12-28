@@ -190,13 +190,15 @@ export function bell() {
 }
 
 // Yeni sipariş uyarısı: ses türü ve yüksekliği cihaz başına seçilir.
-// notalar: [frekans, başlangıç sn, süre sn]
+// notalar: [frekans, başlangıç sn, süre sn, (varsa) kayarak ulaşılacak frekans]
 const triple = (r) => [[880, r, .16], [1175, r + .18, .16], [880, r + .36, .16]];
 export const ORDER_TONES = {
   standart: { label: 'Standart bip', wave: 'sine', notes: triple(0) },
   guclu: { label: 'Güçlü bip', wave: 'square', notes: [0, .75, 1.5].flatMap(triple) },
   zil: { label: 'Telefon zili', wave: 'square', notes: [0, 1].flatMap((r) => Array.from({ length: 12 }, (_, i) => [i % 2 ? 1800 : 1400, r + i * .06, .06])) },
-  yukselen: { label: 'Yükselen', wave: 'square', notes: [0, 1.1].flatMap((r) => [784, 988, 1175, 1568].map((f, i) => [f, r + i * .2, .19])) }
+  yukselen: { label: 'Yükselen', wave: 'square', notes: [0, 1.1].flatMap((r) => [784, 988, 1175, 1568].map((f, i) => [f, r + i * .2, .19])) },
+  // "dat dat": uyumsuz sesler (gerilim hissi) birlikte çalar ve hafifçe alçalır; gain aşırı bozulmayı önler
+  alarm: { label: 'Acil alarm (dat dat)', wave: 'sawtooth', gain: .7, notes: Array.from({ length: 6 }, (_, i) => i * .5).flatMap((r) => [370, 523, 740, 1046].map((f) => [f, r, .38, f * .85])) }
 };
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 export const orderTone = () => (Object.hasOwn(ORDER_TONES, read('cay.tone')) ? read('cay.tone') : 'standart');
@@ -210,12 +212,13 @@ export function orderAlarm() {
   try {
     const now = actx.currentTime;
     const tone = ORDER_TONES[orderTone()];
-    const peak = orderVolume() / 100;
-    tone.notes.forEach(([f, t, len]) => {
+    const peak = (orderVolume() / 100) * (tone.gain || 1);
+    tone.notes.forEach(([f, t, len, to]) => {
       const o = actx.createOscillator();
       const g = actx.createGain();
       o.type = tone.wave;
-      o.frequency.value = f;
+      o.frequency.setValueAtTime(f, now + t);
+      if (to) o.frequency.exponentialRampToValueAtTime(to, now + t + len);
       g.gain.setValueAtTime(0.0001, now + t);
       g.gain.exponentialRampToValueAtTime(peak, now + t + 0.01);
       g.gain.setValueAtTime(peak, now + t + len - 0.02);

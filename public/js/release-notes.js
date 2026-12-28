@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.16.0', '28.12.2026 19:36', [
+    'Sipariş sesi seçeneklerine "Acil alarm (dat dat)" eklendi.'
+  ]],
   ['2.15.0', '28.12.2026 18:27', [
     'Siparişler ekranına "Ses ayarı" eklendi: sipariş sesinin türü ve yüksekliği cihaz başına seçilebiliyor.'
   ]],
