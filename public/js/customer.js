@@ -413,7 +413,7 @@ export function orderView(main, _args, ctx) {
   // Devam eden siparişlerin durumu (menüden ayrılmadan görünsün)
   function renderStrips(open) {
     strips.replaceChildren(...open.slice(0, 3).map((o) => h('a', { class: `status-strip s-${o.status}`, href: '#/my' },
-      h('b', {}, `#${o.number} · ${CUSTOMER_LABEL[o.status]}`),
+      h('b', {}, CUSTOMER_LABEL[o.status]),
       h('span', {}, o.voice ? itemsText(o) : (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ')),
       o.staffNote ? h('span', {}, `Görevli: ${o.staffNote}`) : null)));
   }
@@ -704,7 +704,7 @@ export function doneView(main, [orderId], ctx) {
   const paintWa = () => {
     if (!waNo || !lastO) { wa.replaceChildren(); return; }
     const o = lastO;
-    const txt = `Merhaba, #${o.number} numaralı siparişim (${o.name}): ` +
+    const txt = `Merhaba, siparişim (${o.name}): ` +
       (o.voice ? 'sesli sipariş (uygulamadan dinleyebilirsiniz)' : o.items.map((i) => `${i.qty} ${i.name}${i.option ? ' (' + i.option + ')' : ''}`).join(', ')) +
       (o.note ? `. Not: ${o.note}` : '');
     const a = h('a', { class: 'btn big wa', target: '_blank', rel: 'noopener',
@@ -729,10 +729,9 @@ export function doneView(main, [orderId], ctx) {
     box.replaceChildren(
       h('div', { class: 'check' }, ic('okCircle', 80)),
       h('h2', {}, 'Siparişiniz alındı!'),
-      // Ad öne çıkar; sipariş numarası küçük, ikincil bilgi
+      // Sipariş numarası sipariş verene gösterilmez (görevli ve yönetici ekranında durur)
       h('div', { class: 'guest-name' }, o.name),
       h('div', {}, h('span', { class: `status s-${o.status}` }, CUSTOMER_LABEL[o.status])),
-      h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'Sipariş no: #' + o.number),
       o.voice ? h('div', { style: { marginTop: '12px' } }, itemsText(o)) : null,
       noteThread(o),
       h('ul', { class: 'items', style: { textAlign: 'left', maxWidth: '320px', margin: '16px auto 0' } },
@@ -782,7 +781,6 @@ export function myOrdersView(main, _args, ctx) {
   const isPast = (o) => o.status === 'delivered' || o.status === 'cancelled';
   const card = (o) => h('article', { class: `order s-${o.status}` },
     h('div', { class: 'order-top' },
-      h('span', { class: 'order-no' }, '#' + o.number),
       h('span', { class: `status s-${o.status}` }, CUSTOMER_LABEL[o.status]),
       h('span', { class: 'order-time' }, `${o.dayKey.split('-').reverse().join('.')} ${fmtTime(o.createdAt)}`)),
     h('ul', { class: 'items' }, o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name,
@@ -843,11 +841,11 @@ export function startReadyWatcher() {
     if (prev) {
       for (const d of snap.docs) {
         if (notes[d.id] && d.id in prev && notes[d.id] !== prevNotes[d.id]) {
-          toast(h('span', {}, ic('note'), ` Görevli (#${d.data().number}): ${notes[d.id]}`), 'ok', 12000);
+          toast(h('span', {}, ic('note'), ` Görevli: ${notes[d.id]}`), 'ok', 12000);
           beep();
         }
         if (cur[d.id] === 'ready' && prev[d.id] && prev[d.id] !== 'ready') {
-          toast(h('span', {}, ic('glass'), ` #${d.data().number} numaralı siparişiniz servis ediliyor!`), 'ok', 9000);
+          toast(h('span', {}, ic('glass'), ' Siparişiniz servis ediliyor!'), 'ok', 9000);
           beep();
         }
       }

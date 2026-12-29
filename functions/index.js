@@ -133,18 +133,30 @@ exports.notifyAnnouncement = onDocumentCreated({ document: 'announcements/{id}',
 });
 
 // Basın görevlisi çağrısı: yalnızca çağrılan görevlinin cihazlarına bildirim gider.
-exports.notifyPressCall = onDocumentCreated({ document: 'pressCalls/{id}', region: REGION }, async (event) => {
+// Görevli "İlgileniyorum" demediği sürece bildirim tekrarlanır (toplam PRESS_REPEAT kez).
+const PRESS_REPEAT = 3;
+const PRESS_WAIT_MS = 10000;
+
+exports.notifyPressCall = onDocumentCreated({ document: 'pressCalls/{id}', region: REGION, timeoutSeconds: 120 }, async (event) => {
   const c = event.data && event.data.data();
   if (!c || c.status !== 'open') return;
   const officer = await db.doc(`press/${c.officerId}`).get();
   if (!officer.exists || officer.data().active !== true) return;
-  const snap = await db.collection('pushTokens').where('uid', '==', c.officerId).get();
-  await send(snap.docs.filter((d) => d.data().role === 'press').map((d) => d.id), {
-    title: c.kind === 'video' ? 'Video çekimi çağrısı' : 'Fotoğraf çekimi çağrısı',
-    body: `${c.name}${c.message ? ' — ' + c.message : ''}`.slice(0, 240),
-    tag: `press-${event.params.id}`,
-    url: './#/press'
-  });
+  for (let i = 0; i < PRESS_REPEAT; i++) {
+    if (i > 0) {
+      await new Promise((done) => setTimeout(done, PRESS_WAIT_MS));
+      // Görevli ilgilendiyse, iptal edildiyse ya da silindiyse tekrar gönderilmez
+      if ((await event.data.ref.get()).data()?.status !== 'open') return;
+    }
+    // Her seferinde yeniden okunur: arada çıkış yapılan cihaza gönderilmez
+    const snap = await db.collection('pushTokens').where('uid', '==', c.officerId).get();
+    await send(snap.docs.filter((d) => d.data().role === 'press').map((d) => d.id), {
+      title: (i > 0 ? 'Hatırlatma: ' : '') + (c.kind === 'video' ? 'Video çekimi çağrısı' : 'Fotoğraf çekimi çağrısı'),
+      body: `${c.name}${c.message ? ' — ' + c.message : ''}`.slice(0, 240),
+      tag: `press-${event.params.id}`,
+      url: './#/press'
+    });
+  }
 });
 
 // Yönetici, kişi ve görevli şifrelerini panelden değiştirir (tarayıcı başkasının şifresini değiştiremez).

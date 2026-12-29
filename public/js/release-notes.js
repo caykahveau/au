@@ -1,6 +1,10 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.22.0', '29.12.2026 17:55', [
+    'Basın görevlisi çağrıya bakmazsa bildirim 10 saniye arayla iki kez daha gönderiliyor.',
+    'Sipariş numarası sipariş veren ekranlarından kaldırıldı; görevli ve yönetici ekranında duruyor.'
+  ]],
   ['2.21.0', '29.12.2026 16:12', [
     'Basın görevlisi ekranına "Ses ayarı" eklendi: talep sesinin türü ve yüksekliği seçilebiliyor.'
   ]],
