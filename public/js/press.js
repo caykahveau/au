@@ -3,7 +3,7 @@ import {
   db, auth, session, createStaffAccount, staffEmail, normalizeUsername, setUserPassword, signOut, updatePassword,
   collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, limit, serverTimestamp
 } from './firebase.js';
-import { h, toast, modal, fmtDateTime, toDate, bell, soundOn } from './util.js';
+import { h, toast, modal, fmtDateTime, toDate, pressAlarm, audioReady, soundOn } from './util.js';
 import { ic } from './icons.js';
 import { dataOf, normalizePhone, prettyPhone } from './data.js';
 import { leaveActivity } from './activity.js';
@@ -186,6 +186,11 @@ export function pressView(main, _args, ctx) {
   }
 
   const news = newsBar();
+  // Tarayıcı, ekrana dokunulmadan ses çaldırmaz; kapalıysa görevliyi uyar
+  const soundHint = h('div', { class: 'alert warn' }, 'Zil sesi için ekrana bir kez dokunun.');
+  const paintHint = () => { soundHint.style.display = audioReady() || !soundOn() ? 'none' : ''; };
+  paintHint();
+  const hintTimer = setInterval(paintHint, 1000);
   main.append(news.el,
     h('div', { class: 'card who-card' }, h('b', {}, session.pressName),
       h('div', { class: 'who-actions' },
@@ -200,20 +205,20 @@ export function pressView(main, _args, ctx) {
         h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Çıkış', onclick: async () => {
           try { await leaveActivity(); await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
         } }, ic('out', 24)))),
-    pushBox, list);
+    soundHint, pushBox, list);
   paintPush();
   refreshPush().then(paintPush).catch((e) => console.warn(e));
 
   const unsub = onSnapshot(query(collection(db, 'pressCalls'), where('officerId', '==', uid)), (s) => {
     calls = newestFirst(s);
     const waiting = calls.filter((c) => c.status === 'open').map((c) => c.id);
-    if (known && soundOn() && waiting.some((i) => !known.has(i))) bell();
+    if (known && soundOn() && waiting.some((i) => !known.has(i))) pressAlarm();
     known = new Set(waiting);
     paint();
   }, errToast);
   // Bakılmamış çağrı varken 30 saniyede bir zil
-  const alarm = setInterval(() => { if (soundOn() && calls?.some((c) => c.status === 'open')) bell(); }, 30000);
-  return () => { unsub(); clearInterval(alarm); news.stop(); };
+  const alarm = setInterval(() => { if (soundOn() && calls?.some((c) => c.status === 'open')) pressAlarm(); }, 30000);
+  return () => { unsub(); clearInterval(alarm); clearInterval(hintTimer); news.stop(); };
 }
 
 // ============================================================

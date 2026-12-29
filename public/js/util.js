@@ -164,7 +164,7 @@ export function setSound(on) { localStorage.setItem('cay.sound', on ? '1' : '0')
 // gerçek bir kapı zili gibi tınlar: alçak, çan tınılı, uzun yankılı "dııng-dooong" (2 tekrar, ~3 sn).
 export function bell(level = 1, ctx = actx) {
   try { if (navigator.vibrate) navigator.vibrate([500, 150, 500, 150, 500]); } catch { /* yoksay */ }
-  if (!ctx) return;
+  if (!ctx || (ctx === actx && actx.state !== 'running')) return; // kapalıyken sıraya alınan ses, sonraki dokunuşta gecikmeli çalardı
   try {
     const now = ctx.currentTime;
     // Çan tınısı: temel ses + uyumsuz (inharmonik) üst sesler, uzun sönümle
@@ -207,7 +207,7 @@ export const orderVolume = () => Math.min(100, Math.max(10, Number(read('cay.vol
 export const setOrderVolume = (v) => localStorage.setItem('cay.volume', String(v));
 
 export function playTone(tone, level, ctx = actx) {
-  if (!ctx) return;
+  if (!ctx || (ctx === actx && actx.state !== 'running')) return; // kapalıyken sıraya alınan ses, sonraki dokunuşta gecikmeli çalardı
   try {
     const now = ctx.currentTime;
     const peak = level * (tone.gain || 1);
@@ -251,6 +251,13 @@ export function callAlarm() {
   if (callTone() === 'zil') { bell(callVolume() / 100); return; }
   try { if (navigator.vibrate) navigator.vibrate([500, 150, 500, 150, 500]); } catch { /* yoksay */ }
   playTone(CALL_TONES[callTone()], callVolume() / 100);
+}
+
+// Basın görevlisine yeni talep: kapı zili melodisi, ama kare dalga ile belirgin biçimde daha gür ve 3 kez
+const PRESS_TONE = { wave: 'square', gain: .9, notes: [0, 1.1, 2.2].flatMap((r) => [[1319, r, .4], [988, r + .45, .55]]) };
+export function pressAlarm() {
+  try { if (navigator.vibrate) navigator.vibrate([600, 150, 600, 150, 600]); } catch { /* yoksay */ }
+  playTone(PRESS_TONE, 1);
 }
 
 function soundSection(icon, color, title, tones, tone, setTone, volume, setVolume, play) {
