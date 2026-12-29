@@ -17,6 +17,8 @@ import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, release
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
 import { pressTab } from './press.js';
+import { loadCallStats } from './call-stats.js';
+import { activeUsersButton } from './active-users.js';
 import { feedbackTab } from './feedback.js';
 import { newsTab, newsBar } from './news.js';
 import { releaseList } from './release-notes.js';
@@ -80,7 +82,8 @@ function panel(main, startTab) {
   const callBox = h('div', { class: 'call-box' });
   const pushBox = h('div');
   const presBox = h('div');
-  main.append(h('div', { class: 'sticky-head' }, callBox, banner, pushBox, session.isAdmin ? presBox : null, tabsBar), body);
+  const activeUsers = session.isAdmin ? activeUsersButton() : null;
+  main.append(h('div', { class: 'sticky-head' }, callBox, banner, pushBox, session.isAdmin ? presBox : null, activeUsers ? activeUsers.el : null, tabsBar), body);
 
   // ---- Çay ocağı ayrımı: görevli yalnızca kendi ocağının sipariş ve çağrılarını görür ----
   // Ocağı seçilmemiş kişi ya da görevli herkesi kapsar (sunucudaki bildirim kuralıyla aynı). Yönetici hepsini görür.
@@ -410,6 +413,7 @@ function panel(main, startTab) {
     if (unsubCalls) unsubCalls();
     clearInterval(titleTimer);
     clearInterval(presTimer);
+    if (activeUsers) activeUsers.stop();
     unsubPresence();
     document.title = baseTitle;
     document.removeEventListener('visibilitychange', onVisible);
@@ -1286,11 +1290,13 @@ function reportsTab(box, P) {
   let to = P.today();
   let orders = [];
   let stats = null;
+  let callSheets = {};
+  const callsOut = h('div');
 
   const fromEl = h('input', { class: 'input', type: 'date', value: from });
   const toEl = h('input', { class: 'input', type: 'date', value: to });
   const out = h('div');
-  const exportBtn = h('button', { class: 'btn sm', disabled: true, onclick: () => exportExcel(orders, stats, from, to) }, ic('download'), ' Excel\'e aktar');
+  const exportBtn = h('button', { class: 'btn sm', disabled: true, onclick: () => exportExcel(orders, stats, from, to, callSheets) }, ic('download'), ' Excel\'e aktar');
   const preset = (label, f, t) => h('button', { class: 'btn sm ghost', onclick: () => { fromEl.value = f(); toEl.value = t(); load(); } }, label);
 
   box.append(
@@ -1300,12 +1306,24 @@ function reportsTab(box, P) {
       preset('Son 30 gün', () => addDays(P.today(), -29), () => P.today()),
       fromEl, h('span', {}, '–'), toEl,
       h('button', { class: 'btn sm', onclick: () => load() }, 'Göster'), exportBtn),
-    out);
+    out, callsOut);
+
+  async function loadCalls(a, b) {
+    callSheets = {};
+    callsOut.replaceChildren(h('div', { class: 'spinner' }, 'Çağrılar hesaplanıyor…'));
+    try {
+      const res = await loadCallStats(a, b);
+      if (a !== from || b !== to) return; // bu arada tarih değiştiyse eski sonuç yazılmaz
+      callSheets = res.sheets;
+      callsOut.replaceChildren(res.el);
+    } catch (e) { console.error(e); callsOut.replaceChildren(h('div', { class: 'alert err' }, 'Çağrı istatistikleri yüklenemedi: ' + (e.code || e.message))); }
+  }
 
   async function load() {
     from = fromEl.value || from; to = toEl.value || to;
     if (from > to) [from, to] = [to, from];
     out.replaceChildren(h('div', { class: 'spinner' }, 'Hesaplanıyor…'));
+    loadCalls(from, to);
     try {
       const snap = await getDocs(query(collection(db, 'orders'), where('dayKey', '>=', from), where('dayKey', '<=', to)));
       orders = snap.docs.map(dataOf);
@@ -1352,7 +1370,7 @@ function reportsTab(box, P) {
   load();
 }
 
-async function exportExcel(orders, stats, from, to) {
+async function exportExcel(orders, stats, from, to, callSheets) {
   const detail = [...orders].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)).map((o) => ({
     'Tarih': o.dayKey, 'Saat': fmtTime(o.createdAt), 'Sipariş No': o.number, 'Kişi': o.name,
         'İçecekler': itemsText(o), 'Toplam adet': orderDrinkCount(o), 'Not': o.note || '', 'Görevli notu': o.staffNote || '', 'Durum': STATUS[o.status].label,
@@ -1363,7 +1381,8 @@ async function exportExcel(orders, stats, from, to) {
     'Kişi bazında': stats.byPerson.map((p) => ({ 'Kişi': p.name, 'Sipariş': p.orders, 'İçecek adedi': p.drinks })),
     'İçecekler': stats.byDrink.map((d) => ({ 'İçecek': d.name, 'Adet': d.qty })),
     'Günlük': stats.byDay.map((d) => ({ 'Gün': d.day, 'Sipariş': d.orders, 'İçecek adedi': d.drinks })),
-    'Haftalık dağılım': stats.weekday.map((w) => ({ 'Gün': w.name, 'Sipariş': w.orders, 'İçecek adedi': w.drinks }))
+    'Haftalık dağılım': stats.weekday.map((w) => ({ 'Gün': w.name, 'Sipariş': w.orders, 'İçecek adedi': w.drinks })),
+    ...callSheets
   };
   const fname = `siparis-raporu_${from}_${to}`;
   try {

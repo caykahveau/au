@@ -1,6 +1,10 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.17.0', '29.12.2026 08:00', [
+    'Raporlar bölümüne personel çağrısı ve basın görevlisi çağrısı istatistikleri eklendi; Excel\'e de aktarılıyor.',
+    'Yönetici, "Aktif kullanıcılar" düğmesiyle uygulamayı kullananların adını ve kullanıcı adını görebiliyor.'
+  ]],
   ['2.16.0', '28.12.2026 19:36', [
     'Sipariş sesi seçeneklerine "Acil alarm (dat dat)" eklendi.'
   ]],

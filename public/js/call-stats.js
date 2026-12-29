@@ -1,0 +1,66 @@
+// Raporlar: personel çağrısı ve basın görevlisi çağrısı istatistikleri.
+import { db, collection, getDocs, query, where } from './firebase.js';
+import { h, toDate, dayKey, fmtDayShort, fmtTime, durText } from './util.js';
+import { ic } from './icons.js';
+
+const PRESS_STATE = { open: 'Bekliyor', seen: 'İlgileniliyor', done: 'Tamamlandı', cancelled: 'İptal' };
+const STAFF_STATE = { open: 'Cevapsız', done: 'İlgilenildi', cancelled: 'İptal' };
+const KINDS = { photo: 'Fotoğraf', video: 'Video' };
+
+// Adet sırasına göre [{ name, n }]
+const tally = (list, keyOf) => {
+  const m = new Map();
+  list.forEach((x) => { const k = keyOf(x) || 'Belirtilmemiş'; m.set(k, (m.get(k) || 0) + 1); });
+  return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || String(a.name).localeCompare(String(b.name), 'tr'));
+};
+const byDay = (list) => tally(list, (c) => c.day).sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ ...r, name: fmtDayShort(r.name) }));
+const read = async (q) => (await getDocs(q)).docs.map((d) => d.data()).sort((a, b) => (toDate(a.createdAt)?.getTime() || 0) - (toDate(b.createdAt)?.getTime() || 0));
+
+export async function loadCallStats(from, to) {
+  const staff = (await read(query(collection(db, 'callLog'), where('dayKey', '>=', from), where('dayKey', '<=', to))))
+    .map((c) => ({ ...c, day: c.dayKey }));
+  const press = (await read(query(collection(db, 'pressCalls'),
+    where('createdAt', '>=', new Date(`${from}T00:00:00`)), where('createdAt', '<=', new Date(`${to}T23:59:59.999`)))))
+    .map((c) => ({ ...c, day: dayKey(toDate(c.createdAt)) }));
+
+  const sValid = staff.filter((c) => c.status !== 'cancelled');
+  const pValid = press.filter((c) => c.status !== 'cancelled');
+  const waits = sValid.filter((c) => c.status === 'done' && c.handledAt)
+    .map((c) => (toDate(c.handledAt) - toDate(c.createdAt)) / 60000).filter((m) => m >= 0);
+  const avg = waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : null;
+
+  const bars = (title, rows) => {
+    const max = Math.max(1, ...rows.map((r) => r.n));
+    return h('div', { class: 'card' }, h('h3', {}, title),
+      rows.length ? rows.map((r) => h('div', { class: 'bar-row' }, h('span', {}, r.name), h('b', {}, `${r.n} çağrı`),
+        h('div', { class: 'bar' }, h('i', { style: { width: `${(r.n / max) * 100}%` } })))) : h('div', { class: 'muted' }, 'Veri yok'));
+  };
+  const kpi = (v, l) => h('div', { class: 'kpi' }, h('b', {}, v), h('span', {}, l));
+  const count = (list, ...st) => list.filter((c) => st.includes(c.status)).length;
+
+  const el = h('div', {},
+    h('h3', {}, ic('bell'), ' Personel çağrıları'),
+    h('div', { class: 'kpis' },
+      kpi(sValid.length, 'Toplam çağrı'), kpi(count(staff, 'done'), 'İlgilenilen'), kpi(count(staff, 'open'), 'Cevapsız'),
+      kpi(count(staff, 'cancelled'), 'İptal edilen'), kpi(avg == null ? '—' : durText(avg), 'Ort. ilgilenme süresi')),
+    h('div', { class: 'reports' },
+      bars('Kişi bazında', tally(sValid, (c) => c.name)),
+      bars('Çay ocağına göre', tally(sValid, (c) => c.station)),
+      bars('Günlük', byDay(sValid))),
+    h('h3', {}, ic('camera'), ' Basın görevlisi çağrıları'),
+    h('div', { class: 'kpis' },
+      kpi(pValid.length, 'Toplam çağrı'), kpi(count(press, 'done'), 'Tamamlanan'), kpi(count(press, 'open', 'seen'), 'Bekleyen'),
+      kpi(count(press, 'cancelled'), 'İptal edilen')),
+    h('div', { class: 'reports' },
+      bars('Görevli bazında', tally(pValid, (c) => c.officerName)),
+      bars('Çağıran kişi', tally(pValid, (c) => c.name)),
+      bars('Fotoğraf / video', tally(pValid, (c) => KINDS[c.kind])),
+      bars('Günlük', byDay(pValid))));
+
+  const when = (c) => ({ 'Tarih': c.day, 'Saat': fmtTime(c.createdAt) });
+  const sheets = {
+    'Personel çağrıları': staff.map((c) => ({ ...when(c), 'Kişi': c.name, 'Çay ocağı': c.station || '', 'Mesaj': c.message || '', 'Yanıt': c.reply || '', 'İlgilenen': c.handledBy || '', 'Durum': STAFF_STATE[c.status] || c.status })),
+    'Basın çağrıları': press.map((c) => ({ ...when(c), 'Kişi': c.name, 'Görevli': c.officerName, 'Tür': KINDS[c.kind] || '', 'Not': c.message || '', 'Yanıt': c.reply || '', 'Durum': PRESS_STATE[c.status] || c.status }))
+  };
+  return { el, sheets };
+}
