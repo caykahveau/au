@@ -1330,7 +1330,7 @@ function staffTab(box) {
 //  RAPORLAR
 // ============================================================
 function reportsTab(box, P) {
-  let from = addDays(P.today(), -6);
+  let from = P.today(); // rapor varsayılan olarak bugünü gösterir
   let to = P.today();
   let orders = [];
   let stats = null;
