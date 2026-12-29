@@ -1,6 +1,11 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.18.0', '29.12.2026 11:14', [
+    'Bilgisayarda yönetim ve görevli ekranı geniş görünüme geçti: sekmeler solda, siparişler Yeni / Hazırlanıyor / Hazır sütunlarında. ← → tuşlarıyla sekme değiştirilebiliyor.',
+    'Sipariş durumları renk ve simgeyle ayrıldı.',
+    'Personel çağrısı için ayrı ses seçimi ve yükseklik ayarı eklendi ("Ses ayarı").'
+  ]],
   ['2.17.0', '29.12.2026 08:00', [
     'Raporlar bölümüne personel çağrısı ve basın görevlisi çağrısı istatistikleri eklendi; Excel\'e de aktarılıyor.',
     'Yönetici, "Aktif kullanıcılar" düğmesiyle uygulamayı kullananların adını ve kullanıcı adını görebiliyor.'

@@ -681,3 +681,34 @@ body.tight:has(.news-bar:not([hidden])) .home-head .home-logo { width: 34px; hei
 @media (max-width: 400px) { .bottom-nav { padding-left: 2px; padding-right: 2px; } .bottom-nav a { font-size: .7rem; letter-spacing: -.01em; } }
 .news-end { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .news-end .input { min-width: 0; padding-left: 8px; padding-right: 6px; }
+
+/* Bilgisayar: yönetim / görevli paneli geniş ekran */
+.desk-only { display: none; }
+@media (min-width: 1000px) {
+  .desk-only { display: inline-flex; }
+  main.panel-main { max-width: none; display: grid; grid-template-columns: 230px minmax(0, 1fr); column-gap: 20px; align-content: start; align-items: start; padding: 16px 24px; }
+  main.panel-main > * { grid-column: 2; }
+  main.panel-main > .sticky-head { grid-column: 1; grid-row: 1 / span 4; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 80px); overflow-y: auto; margin: 0; }
+  main.panel-main .new-banner, main.panel-main .call-box { order: -2; flex-shrink: 0; }
+  main.panel-main .tabs { order: -1; flex-direction: column; overflow: visible; flex-shrink: 0; padding: 0; }
+  main.panel-main .tab { text-align: left; }
+  main.panel-main .chips { display: inline-flex; flex-wrap: wrap; align-self: flex-start; width: fit-content; max-width: 100%; }
+  main.panel-main .chips .chip { flex: 0 0 auto; padding-left: 18px; padding-right: 18px; }
+  main.panel-main .chips .f-delivered:not(.on) { color: #55606e; }
+  main.panel-main .chips .f-cancelled:not(.on) { color: #b91c1c; }
+  main.panel-main .chips .f-cancelled.on { background: #dc2626; color: #fff; }
+  .board.kanban { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .board .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .board .col h3 { margin: 0; padding: 10px 12px; border-radius: 10px; color: #fff; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .board .col-new h3 { background: #1d4ed8; }
+  .board .col-preparing h3 { background: #b45309; }
+  .board .col-ready h3 { background: #15803d; }
+}
+
+/* Sipariş durum düğmeleri: her durumun kendi rengi */
+.chips .chip.f-new:not(.on) { color: #1d4ed8; }
+.chips .chip.f-preparing:not(.on) { color: #b45309; }
+.chips .chip.f-ready:not(.on) { color: #15803d; }
+.chips .chip.f-new.on { background: #1d4ed8; color: #fff; }
+.chips .chip.f-preparing.on { background: #b45309; color: #fff; }
+.chips .chip.f-ready.on { background: #15803d; color: #fff; }

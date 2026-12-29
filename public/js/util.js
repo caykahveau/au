@@ -162,22 +162,22 @@ export function setSound(on) { localStorage.setItem('cay.sound', on ? '1' : '0')
 
 // Personel çağrısı zili: sipariş sesinden (kısa, tiz "bip-bip-bip") açıkça ayrılsın diye
 // gerçek bir kapı zili gibi tınlar: alçak, çan tınılı, uzun yankılı "dııng-dooong" (2 tekrar, ~3 sn).
-export function bell() {
+export function bell(level = 1, ctx = actx) {
   try { if (navigator.vibrate) navigator.vibrate([500, 150, 500, 150, 500]); } catch { /* yoksay */ }
-  if (!actx) return;
+  if (!ctx) return;
   try {
-    const now = actx.currentTime;
+    const now = ctx.currentTime;
     // Çan tınısı: temel ses + uyumsuz (inharmonik) üst sesler, uzun sönümle
     const strike = (freq, start, len) => {
       [[1, 0.6], [2.76, 0.3], [5.4, 0.12]].forEach(([mul, vol]) => {
-        const o = actx.createOscillator();
-        const g = actx.createGain();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
         o.type = 'sine';
         o.frequency.value = freq * mul;
         g.gain.setValueAtTime(0.0001, start);
-        g.gain.exponentialRampToValueAtTime(vol, start + 0.01);
+        g.gain.exponentialRampToValueAtTime(vol * level, start + 0.01);
         g.gain.exponentialRampToValueAtTime(0.0001, start + len / mul ** 0.35);
-        o.connect(g).connect(actx.destination);
+        o.connect(g).connect(ctx.destination);
         o.start(start);
         o.stop(start + len + 0.05);
       });
@@ -206,46 +206,75 @@ export const setOrderTone = (t) => localStorage.setItem('cay.tone', t);
 export const orderVolume = () => Math.min(100, Math.max(10, Number(read('cay.volume')) || 100));
 export const setOrderVolume = (v) => localStorage.setItem('cay.volume', String(v));
 
-export function orderAlarm() {
-  try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch { /* yoksay */ }
-  if (!actx) return;
+export function playTone(tone, level, ctx = actx) {
+  if (!ctx) return;
   try {
-    const now = actx.currentTime;
-    const tone = ORDER_TONES[orderTone()];
-    const peak = (orderVolume() / 100) * (tone.gain || 1);
+    const now = ctx.currentTime;
+    const peak = level * (tone.gain || 1);
     tone.notes.forEach(([f, t, len, to]) => {
-      const o = actx.createOscillator();
-      const g = actx.createGain();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
       o.type = tone.wave;
       o.frequency.setValueAtTime(f, now + t);
       if (to) o.frequency.exponentialRampToValueAtTime(to, now + t + len);
       g.gain.setValueAtTime(0.0001, now + t);
       g.gain.exponentialRampToValueAtTime(peak, now + t + 0.01);
-      g.gain.setValueAtTime(peak, now + t + len - 0.02);
+      // decay: çan gibi sönen ses; yoksa nota boyunca aynı yükseklikte
+      if (!tone.decay) g.gain.setValueAtTime(peak, now + t + len - 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, now + t + len);
-      o.connect(g).connect(actx.destination);
+      o.connect(g).connect(ctx.destination);
       o.start(now + t);
       o.stop(now + t + len + 0.02);
     });
   } catch { /* yoksay */ }
 }
 
-export function soundSettingsModal() {
-  unlockAudio();
+export function orderAlarm() {
+  try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch { /* yoksay */ }
+  playTone(ORDER_TONES[orderTone()], orderVolume() / 100);
+}
+
+// Personel çağrısı sesi: sipariş seslerinden ayrı seçenekler, ayrı yükseklik.
+export const CALL_TONES = {
+  zil: { label: 'Kapı zili (şimdiki)' },
+  gong: { label: 'Üçlü gong', wave: 'triangle', decay: true, notes: [0, 1.5].flatMap((r) => [784, 659, 523].map((f, i) => [f, r + i * .35, .7])) },
+  resepsiyon: { label: 'Resepsiyon zili', wave: 'triangle', decay: true, notes: [0, .5, 1].flatMap((r) => [[2093, r, .45], [2637, r, .3]]), gain: .6 },
+  melodi: { label: 'Melodi', wave: 'triangle', notes: [0, 1.2].flatMap((r) => [523, 784, 659, 1047].map((f, i) => [f, r + i * .18, .16])) },
+  korna: { label: 'Korna', wave: 'square', notes: [0, .8, 1.6].flatMap((r) => [[311, r, .5], [392, r, .5]]), gain: .5 }
+};
+export const callTone = () => (Object.hasOwn(CALL_TONES, read('cay.callTone')) ? read('cay.callTone') : 'zil');
+export const setCallTone = (t) => localStorage.setItem('cay.callTone', t);
+export const callVolume = () => Math.min(100, Math.max(10, Number(read('cay.callVolume')) || 100));
+export const setCallVolume = (v) => localStorage.setItem('cay.callVolume', String(v));
+
+export function callAlarm() {
+  if (callTone() === 'zil') { bell(callVolume() / 100); return; }
+  try { if (navigator.vibrate) navigator.vibrate([500, 150, 500, 150, 500]); } catch { /* yoksay */ }
+  playTone(CALL_TONES[callTone()], callVolume() / 100);
+}
+
+function soundSection(icon, color, title, tones, tone, setTone, volume, setVolume, play) {
   const chips = h('div', { class: 'chips', style: { flexWrap: 'wrap' } });
-  const paint = () => chips.replaceChildren(...Object.entries(ORDER_TONES).map(([k, t]) => h('button', {
-    type: 'button', class: 'chip' + (k === orderTone() ? ' on' : ''),
-    onclick: () => { setOrderTone(k); paint(); orderAlarm(); }
+  const paint = () => chips.replaceChildren(...Object.entries(tones).map(([k, t]) => h('button', {
+    type: 'button', class: 'chip' + (k === tone() ? ' on' : ''),
+    onclick: () => { setTone(k); paint(); play(); }
   }, t.label)));
   paint();
-  const percent = h('b', {}, `%${orderVolume()}`);
-  const slider = h('input', { type: 'range', min: '10', max: '100', step: '10', value: String(orderVolume()), 'aria-label': 'Ses yüksekliği', style: { width: '100%' },
-    oninput: () => { setOrderVolume(slider.value); percent.textContent = `%${slider.value}`; },
-    onchange: () => orderAlarm() });
-  modal('Sipariş sesi', h('div', { class: 'stack' },
-    h('b', {}, 'Ses türü'), chips,
+  const percent = h('b', {}, `%${volume()}`);
+  const slider = h('input', { type: 'range', min: '10', max: '100', step: '10', value: String(volume()), 'aria-label': `${title} yüksekliği`, style: { width: '100%' },
+    oninput: () => { setVolume(slider.value); percent.textContent = `%${slider.value}`; },
+    onchange: () => play() });
+  return h('div', { class: 'card stack', style: { borderLeft: `6px solid ${color}` } },
+    h('h3', { style: { margin: 0, color, display: 'flex', alignItems: 'center', gap: '8px' } }, ic(icon, 28), title), chips,
     h('div', { class: 'row between' }, h('b', {}, 'Ses yüksekliği'), percent), slider,
-    h('button', { class: 'btn big', type: 'button', onclick: () => orderAlarm() }, 'Sesi dene'),
+    h('button', { class: 'btn', type: 'button', onclick: () => play() }, 'Sesi dene'));
+}
+
+export function soundSettingsModal() {
+  unlockAudio();
+  modal('Ses ayarı', h('div', { class: 'stack' },
+    soundSection('cup', '#1d4ed8', 'Sipariş sesi', ORDER_TONES, orderTone, setOrderTone, orderVolume, setOrderVolume, orderAlarm),
+    soundSection('bell', '#b91c1c', 'Personel çağrısı sesi', CALL_TONES, callTone, setCallTone, callVolume, setCallVolume, callAlarm),
     h('p', { class: 'muted small', style: { margin: 0 } }, 'Bu cihazda geçerlidir. Cihazın ses düzeyi de açık olmalı.')));
 }
 

@@ -6,7 +6,7 @@ import {
 } from './firebase.js';
 import {
   h, toast, modal, copyText, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
-  minutesBetween, durText, toDate, bell, orderAlarm, soundSettingsModal, soundOn, setSound, unlockAudio, resizeImage, avatar
+  minutesBetween, durText, toDate, callAlarm, orderAlarm, soundSettingsModal, soundOn, setSound, unlockAudio, resizeImage, avatar
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
@@ -84,6 +84,17 @@ function panel(main, startTab) {
   const presBox = h('div');
   const activeUsers = session.isAdmin ? activeUsersButton() : null;
   main.append(h('div', { class: 'sticky-head' }, callBox, banner, pushBox, session.isAdmin ? presBox : null, activeUsers ? activeUsers.el : null, tabsBar), body);
+
+  // Bilgisayar: sekmeler solda dikey menü olur (style.css); ← → tuşlarıyla da sekme değiştirilir
+  main.classList.add('panel-main');
+  const onKey = (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.target.closest?.('input, textarea, select, audio') || document.querySelector('.overlay')) return;
+    const i = tabs.findIndex(([k]) => k === current) + (e.key === 'ArrowRight' ? 1 : -1);
+    switchTab(tabs[(i + tabs.length) % tabs.length][0]);
+    e.preventDefault();
+  };
+  document.addEventListener('keydown', onKey);
 
   // ---- Çay ocağı ayrımı: görevli yalnızca kendi ocağının sipariş ve çağrılarını görür ----
   // Ocağı seçilmemiş kişi ya da görevli herkesi kapsar (sunucudaki bildirim kuralıyla aynı). Yönetici hepsini görür.
@@ -248,7 +259,7 @@ function panel(main, startTab) {
           }
         }
         firstCalls = false;
-        if (ring && soundOn()) bell();
+        if (ring && soundOn()) callAlarm();
         renderCalls();
       }).catch((e) => console.warn(e));
     }, errToast);
@@ -372,7 +383,7 @@ function panel(main, startTab) {
 
   const alarmTimer = setInterval(() => { if (soundOn() && newCount() > 0) orderAlarm(); }, 30000);
   // Cevaplanmayan personel çağrısı varken zil her 20 saniyede bir tekrar çalar.
-  const callTimer = setInterval(() => { renderCalls(); if (soundOn() && openCalls.length > 0) bell(); }, 20000);
+  const callTimer = setInterval(() => { renderCalls(); if (soundOn() && openCalls.length > 0) callAlarm(); }, 20000);
 
   // Panel açıkken ekran kararmasın (sipariş kaçmasın). Destek yoksa sessizce atlanır.
   let wake = null;
@@ -403,6 +414,8 @@ function panel(main, startTab) {
 
   return () => {
     dead = true;
+    main.classList.remove('panel-main');
+    document.removeEventListener('keydown', onKey);
     unsubUnread();
     unsubReports();
     if (news) news.stop();
@@ -426,6 +439,8 @@ function panel(main, startTab) {
 // ============================================================
 //  SİPARİŞLER
 // ============================================================
+const wideScreen = window.matchMedia('(min-width: 1000px)');
+
 function ordersTab(box, P) {
   let date = P.today();
   let filter = 'active';
@@ -460,6 +475,7 @@ function ordersTab(box, P) {
     h('div', { class: 'toolbar' },
       h('button', { class: 'btn sm ghost', onclick: () => { date = P.today(); dateInput.value = date; subscribe(); } }, 'Bugün'),
       dateInput, soundBtn,
+      document.fullscreenEnabled ? h('button', { class: 'btn sm ghost desk-only', type: 'button', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()) }, ' ⛶ Tam ekran') : null,
       h('button', { class: 'btn sm ghost', type: 'button', onclick: soundSettingsModal }, ic('gear'), ' Ses ayarı'),
       session.isAdmin ? h('button', { class: 'btn sm ghost', style: { color: 'var(--err)' }, onclick: clearDay }, ic('trash'), ' Günü temizle') : null),
     dayNote, filters, summary, list);
@@ -541,10 +557,14 @@ function ordersTab(box, P) {
   }
 
   function render() {
-    filters.replaceChildren(...FILTERS.map(([k, label]) => {
+    // Geniş ekranda Yeni / Hazırlanıyor / Hazır zaten sütun olduğu için düğmeleri gösterilmez
+    const wide = wideScreen.matches;
+    if (wide && ['new', 'preparing', 'ready'].includes(filter)) filter = 'active';
+    const shownFilters = wide ? [['active', 'Pano'], ['delivered', 'Teslim edilen'], ['cancelled', 'İptal'], ['all', 'Tümü']] : FILTERS;
+    filters.replaceChildren(...shownFilters.map(([k, label]) => {
       const n = orders.filter((o) => (k === 'all' ? true : k === 'active' ? OPEN_STATUSES.includes(o.status) : o.status === k)).length
         + calls.filter((c) => callMatches(c, k)).length;
-      return h('button', { class: 'chip' + (k === filter ? ' on' : ''), onclick: () => { filter = k; render(); } }, label, h('span', { class: 'n' }, n));
+      return h('button', { class: `chip f-${k}` + (k === filter ? ' on' : ''), onclick: () => { filter = k; render(); } }, label, h('span', { class: 'n' }, n));
     }));
     const isNew = (x) => (x.items ? x.status === 'new' : !!liveCall(x));
     const shown = [...orders.filter(matches), ...calls.filter((c) => callMatches(c, filter))].sort((a, b) => {
@@ -553,7 +573,19 @@ function ordersTab(box, P) {
       const ta = a.createdAt?.toMillis?.() ?? 0, tb = b.createdAt?.toMillis?.() ?? 0;
       return filter === 'active' || na === 0 ? ta - tb : tb - ta;
     });
-    list.replaceChildren(...(shown.length ? shown.map((x) => (x.items ? orderCard(x) : callCard(x))) : [h('div', { class: 'empty' }, 'Bu görünümde sipariş ya da çağrı yok.')]));
+    const card = (x) => (x.items ? orderCard(x) : callCard(x));
+    // Geniş ekranda "Aktif" görünümü üç sütun: Yeni (çağrılar dahil), Hazırlanıyor, Hazır
+    const columns = wideScreen.matches && filter === 'active';
+    list.classList.toggle('kanban', columns);
+    if (columns) {
+      list.replaceChildren(...[['new', 'Yeni'], ['preparing', 'Hazırlanıyor'], ['ready', 'Hazır']].map(([st, title]) => {
+        const items = shown.filter((x) => (x.items ? x.status === st : st === 'new'));
+        return h('section', { class: `col col-${st}` }, h('h3', {}, ic(st === 'new' ? 'alert' : st === 'preparing' ? 'clock' : 'check'), ` ${title} (${items.length})`),
+          ...(items.length ? items.map(card) : [h('div', { class: 'empty' }, 'Boş')]));
+      }));
+    } else {
+      list.replaceChildren(...(shown.length ? shown.map(card) : [h('div', { class: 'empty' }, 'Bu görünümde sipariş ya da çağrı yok.')]));
+    }
     renderSummary();
   }
 
@@ -684,6 +716,7 @@ function ordersTab(box, P) {
   }
 
   const unsubOpen = P.watchCalls(render);
+  wideScreen.addEventListener('change', render);
   subscribe();
   const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
     const next = {};
@@ -696,7 +729,7 @@ function ordersTab(box, P) {
   }, () => {});
   // Geçen süreleri güncel tut: yalnızca açık (bekleyen) sipariş varken yeniden çiz
   const tick = setInterval(() => { if (P.openCalls().length || orders.some((o) => OPEN_STATUSES.includes(o.status))) render(); }, 30000);
-  return () => { clearInterval(tick); if (unsub) unsub(); if (unsubLog) unsubLog(); unsubOpen(); unsubUsers(); setTimeout(() => P.paintCallBox(), 0); };
+  return () => { clearInterval(tick); wideScreen.removeEventListener('change', render); if (unsub) unsub(); if (unsubLog) unsubLog(); unsubOpen(); unsubUsers(); setTimeout(() => P.paintCallBox(), 0); };
 }
 
 // ============================================================
