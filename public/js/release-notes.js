@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.22.1', '29.12.2026 18:36', [
+    '"Siparişiniz alındı" ekranında görünen "null" yazısı düzeltildi.'
+  ]],
   ['2.22.0', '29.12.2026 17:55', [
     'Basın görevlisi çağrıya bakmazsa bildirim 10 saniye arayla iki kez daha gönderiliyor.',
     'Sipariş numarası sipariş veren ekranlarından kaldırıldı; görevli ve yönetici ekranında duruyor.'

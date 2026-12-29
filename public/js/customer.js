@@ -726,7 +726,8 @@ export function doneView(main, [orderId], ctx) {
     if (!s.exists()) { box.replaceChildren(h('div', { class: 'alert err' }, 'Sipariş bulunamadı.')); return; }
     const o = dataOf(s);
     lastO = o; paintWa();
-    box.replaceChildren(
+    // replaceChildren boş (null) değeri "null" yazısı olarak basar; bu yüzden elenir
+    box.replaceChildren(...[
       h('div', { class: 'check' }, ic('okCircle', 80)),
       h('h2', {}, 'Siparişiniz alındı!'),
       // Sipariş numarası sipariş verene gösterilmez (görevli ve yönetici ekranında durur)
@@ -735,7 +736,7 @@ export function doneView(main, [orderId], ctx) {
       o.voice ? h('div', { style: { marginTop: '12px' } }, itemsText(o)) : null,
       noteThread(o),
       h('ul', { class: 'items', style: { textAlign: 'left', maxWidth: '320px', margin: '16px auto 0' } },
-        o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name, i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))));
+        o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name, i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null)))].filter(Boolean));
   }, errToast);
   return () => { unsubOrder(); unsubSet(); };
 }
