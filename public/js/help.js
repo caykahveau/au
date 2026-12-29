@@ -17,7 +17,8 @@ const SECTIONS = [
   ]],
   ['list', 'Siparişlerim', [
     'Alt menüdeki "Siparişlerim"den siparişinizin durumunu izleyin: Alındı, Hazırlanıyor, Servis ediliyor, Teslim edildi.',
-    'Sipariş yalnızca "Alındı" durumundayken iptal edilebilir.'
+    'Sipariş yalnızca "Alındı" durumundayken iptal edilebilir.',
+    'Görevli siparişinize not yazarsa "Yanıtla" düğmesiyle cevap verebilirsiniz.'
   ]],
   ['bell', 'Personel çağırma', [
     '"Personel çağır"a dokunun, hazır bir cümle seçin ya da kısa mesaj yazın (isteğe bağlı).',

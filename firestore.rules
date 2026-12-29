@@ -439,7 +439,15 @@ service cloud.firestore {
             && resource.data.status == 'new'
             && request.resource.data.status == 'cancelled'
             && request.resource.data.get('statusBy', '') in ['', 'Siparişi veren']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times', 'statusBy']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times', 'statusBy']))
+        // Sipariş sahibi, görevli notu yazılmış açık siparişine yalnızca yanıt (customerReply) yazabilir.
+        || (signedIn()
+            && resource.data.ownerUid == request.auth.uid
+            && resource.data.status in ['new', 'preparing', 'ready']
+            && resource.data.get('staffNote', '') != ''
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerReply'])
+            && request.resource.data.customerReply is string
+            && request.resource.data.customerReply.size() <= 200);
 
       allow delete: if isAdmin();
     }

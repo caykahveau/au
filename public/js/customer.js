@@ -5,7 +5,7 @@ import { drinkArt } from './drink-art.js';
 import {
   db, auth, session, signOut, updatePassword, collection, doc, getDoc, onSnapshot, query, where, updateDoc, deleteField
 } from './firebase.js';
-import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, closedText, DEFAULT_CALL_PHRASES, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone } from './data.js';
+import { STATUS, dataOf, sortUsers, categoryRank, sortDrinks, placeOrder, cancelOwnOrder, closedText, DEFAULT_CALL_PHRASES, callStaff, cancelCall, requestStockAlert, validPhone, prettyPhone, setCustomerReply } from './data.js';
 import * as store from './store.js';
 import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
@@ -734,11 +734,37 @@ export function doneView(main, [orderId], ctx) {
       h('div', {}, h('span', { class: `status s-${o.status}` }, CUSTOMER_LABEL[o.status])),
       h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'Sipariş no: #' + o.number),
       o.voice ? h('div', { style: { marginTop: '12px' } }, itemsText(o)) : null,
-      o.staffNote ? h('div', { class: 'staff-note' }, `Görevli: ${o.staffNote}`) : null,
+      noteThread(o),
       h('ul', { class: 'items', style: { textAlign: 'left', maxWidth: '320px', margin: '16px auto 0' } },
         o.items.map((i) => h('li', {}, h('b', {}, `${i.qty}×`), ' ', i.name, i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))));
   }, errToast);
   return () => { unsubOrder(); unsubSet(); };
+}
+
+// Görevli notu, kişinin yanıtı ve (sipariş açıkken) "Yanıtla" düğmesi
+function noteThread(o) {
+  if (!o.staffNote) return null;
+  const open = ['new', 'preparing', 'ready'].includes(o.status);
+  return h('div', {},
+    h('div', { class: 'staff-note' }, `Görevli: ${o.staffNote}`),
+    o.customerReply ? h('div', { class: 'note' }, `Yanıtınız: ${o.customerReply}`) : null,
+    open ? h('button', { class: 'btn sm', type: 'button', style: { marginTop: '6px' }, onclick: () => customerReplyModal(o) },
+      ic('chat'), o.customerReply ? ' Yanıtı değiştir' : ' Yanıtla') : null);
+}
+
+function customerReplyModal(o) {
+  const input = h('input', { class: 'input', maxlength: '200', placeholder: 'Yanıtınız…', value: o.customerReply || '' });
+  const save = async (text) => {
+    if (!text.trim()) { toast('Önce yanıtı yazın', 'err'); return; }
+    try { await setCustomerReply(o.id, text); close(); toast('Yanıt gönderildi', 'ok'); } catch (e) {
+      console.error(e); toast('Yanıt gönderilemedi. Sipariş kapanmış olabilir.', 'err', 5000);
+    }
+  };
+  const close = modal('Görevliye yanıt', h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); save(input.value); } },
+    h('div', { class: 'staff-note' }, `Görevli: ${o.staffNote}`),
+    h('div', { class: 'chips', style: { flexWrap: 'wrap' } }, ['Tamam', 'Teşekkürler', 'Olur', 'Vazgeçtim'].map((t) => h('button', { class: 'chip', type: 'button', onclick: () => save(t) }, t))),
+    input,
+    h('button', { class: 'btn big', type: 'submit' }, 'Gönder')));
 }
 
 // ============================================================
@@ -763,7 +789,7 @@ export function myOrdersView(main, _args, ctx) {
       i.option ? h('span', { class: 'opt-txt' }, ` (${i.option})`) : null))),
     o.voice ? h('div', {}, itemsText(o)) : null,
     o.note ? h('div', { class: 'note' }, ic('note'), ' ' + o.note) : null,
-    o.staffNote ? h('div', { class: 'staff-note' }, `Görevli: ${o.staffNote}`) : null,
+    noteThread(o),
     closedText(o) ? h('div', { class: 'muted small' }, closedText(o)) : null,
     o.status === 'new'
       ? h('div', { class: 'actions' }, h('button', {

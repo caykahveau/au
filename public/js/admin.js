@@ -342,7 +342,17 @@ function panel(main, startTab) {
     if (unsubToday) unsubToday();
     firstSnap = true;
     unsubToday = onSnapshot(query(collection(db, 'orders'), where('dayKey', '==', today)), (snap) => {
+      const oldReplies = new Map(rawToday.map((o) => [o.id, o.customerReply || '']));
       rawToday = snap.docs.map(dataOf);
+      // Görevli notuna yanıt gelince haber ver
+      if (!firstSnap) {
+        for (const o of rawToday.filter(mineOrder)) {
+          if (o.customerReply && oldReplies.has(o.id) && oldReplies.get(o.id) !== o.customerReply) {
+            toast(h('span', {}, ic('chat'), ` #${o.number} ${o.name}: ${o.customerReply}`), 'new', 8000);
+            if (soundOn()) orderAlarm();
+          }
+        }
+      }
       todayOrders = rawToday.filter(mineOrder);
       if (!firstSnap) {
         for (const ch of snap.docChanges()) {
@@ -656,6 +666,7 @@ function ordersTab(box, P) {
       o.voice ? voicePlayer(o) : null,
       o.note ? h('div', { class: 'note' }, ic('note'), ' ' + o.note) : null,
       o.staffNote ? h('div', { class: 'staff-note' }, `Görevli notu: ${o.staffNote}`) : null,
+      o.customerReply ? h('div', { class: 'note' }, ic('chat'), ` Kişinin yanıtı: ${o.customerReply}`) : null,
       closedText(o) ? h('div', { class: 'muted small' }, closedText(o)) : null,
       h('div', { class: 'meta' },
         h('span', { class: `status s-${o.status}` }, STATUS[o.status].label),

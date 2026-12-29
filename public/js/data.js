@@ -174,6 +174,11 @@ export function replyCall(callId, reply, by, logId) {
   return batch.commit();
 }
 
+// Sipariş sahibi: görevli notuna yanıt
+export function setCustomerReply(orderId, text) {
+  return updateDoc(doc(db, 'orders', orderId), { customerReply: String(text || '').trim().slice(0, 200) });
+}
+
 // Sipariş sahibi: yalnızca "yeni" siparişini iptal edebilir (güvenlik kuralıyla da zorunlu).
 export function cancelOwnOrder(orderId) {
   return setOrderStatus(orderId, 'cancelled', 'Siparişi veren');
