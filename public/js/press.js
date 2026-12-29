@@ -3,7 +3,7 @@ import {
   db, auth, session, createStaffAccount, staffEmail, normalizeUsername, setUserPassword, signOut, updatePassword,
   collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, limit, serverTimestamp
 } from './firebase.js';
-import { h, toast, modal, fmtDateTime, toDate, pressAlarm, audioReady, soundOn } from './util.js';
+import { h, toast, modal, fmtDateTime, toDate, pressAlarm, pressSoundModal, audioReady, soundOn } from './util.js';
 import { ic } from './icons.js';
 import { dataOf, normalizePhone, prettyPhone } from './data.js';
 import { leaveActivity } from './activity.js';
@@ -205,6 +205,7 @@ export function pressView(main, _args, ctx) {
         h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Çıkış', onclick: async () => {
           try { await leaveActivity(); await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
         } }, ic('out', 24)))),
+    h('button', { class: 'btn ghost', type: 'button', style: { width: '100%' }, onclick: pressSoundModal }, ic('gear'), ' Ses ayarı'),
     soundHint, pushBox, list);
   paintPush();
   refreshPush().then(paintPush).catch((e) => console.warn(e));

@@ -253,11 +253,23 @@ export function callAlarm() {
   playTone(CALL_TONES[callTone()], callVolume() / 100);
 }
 
-// Basın görevlisine yeni talep: kapı zili melodisi, ama kare dalga ile belirgin biçimde daha gür ve 3 kez
-const PRESS_TONE = { wave: 'square', gain: .9, notes: [0, 1.1, 2.2].flatMap((r) => [[1319, r, .4], [988, r + .45, .55]]) };
+// Basın görevlisine yeni talep: ses türü ve yüksekliği görevlinin cihazında seçilir.
+export const PRESS_TONES = {
+  gur: { label: 'Gür kapı zili', wave: 'square', gain: .9, notes: [0, 1.1, 2.2].flatMap((r) => [[1319, r, .4], [988, r + .45, .55]]) },
+  zil: { label: 'Yumuşak kapı zili' },
+  telefon: ORDER_TONES.zil,
+  korna: CALL_TONES.korna,
+  alarm: ORDER_TONES.alarm
+};
+export const pressTone = () => (Object.hasOwn(PRESS_TONES, read('cay.pressTone')) ? read('cay.pressTone') : 'gur');
+export const setPressTone = (t) => localStorage.setItem('cay.pressTone', t);
+export const pressVolume = () => Math.min(100, Math.max(10, Number(read('cay.pressVolume')) || 100));
+export const setPressVolume = (v) => localStorage.setItem('cay.pressVolume', String(v));
+
 export function pressAlarm() {
   try { if (navigator.vibrate) navigator.vibrate([600, 150, 600, 150, 600]); } catch { /* yoksay */ }
-  playTone(PRESS_TONE, 1);
+  if (pressTone() === 'zil') bell(pressVolume() / 100);
+  else playTone(PRESS_TONES[pressTone()], pressVolume() / 100);
 }
 
 function soundSection(icon, color, title, tones, tone, setTone, volume, setVolume, play) {
@@ -283,6 +295,13 @@ export function soundSettingsModal() {
     soundSection('cup', '#1d4ed8', 'Sipariş sesi', ORDER_TONES, orderTone, setOrderTone, orderVolume, setOrderVolume, orderAlarm),
     soundSection('bell', '#b91c1c', 'Personel çağrısı sesi', CALL_TONES, callTone, setCallTone, callVolume, setCallVolume, callAlarm),
     h('p', { class: 'muted small', style: { margin: 0 } }, 'Bu cihazda geçerlidir. Cihazın ses düzeyi de açık olmalı.')));
+}
+
+export function pressSoundModal() {
+  unlockAudio();
+  modal('Ses ayarı', h('div', { class: 'stack' },
+    soundSection('camera', '#1d4ed8', 'Talep sesi', PRESS_TONES, pressTone, setPressTone, pressVolume, setPressVolume, pressAlarm),
+    h('p', { class: 'muted small', style: { margin: 0 } }, 'Bu cihazda geçerlidir. Uygulama arkadayken telefonun bildirim sesi çalar.')));
 }
 
 export function beep() {

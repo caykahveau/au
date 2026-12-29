@@ -1,5 +1,5 @@
 // Sürüm bilgisi: her yayından önce burayı güncelleyin; sayfanın en altında gösterilir.
-export const APP_VERSION = '2.20.0';
+export const APP_VERSION = '2.21.0';
 export const APP_DATE = '29.12.2026';
-export const APP_TIME = '15:58';
+export const APP_TIME = '16:12';
 export const APP_CREDIT = 'Tasarım, Kodlama 2026 - Ankara Üniversitesi Rektörlüğü';
