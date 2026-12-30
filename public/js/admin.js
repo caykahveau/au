@@ -6,7 +6,7 @@ import {
 } from './firebase.js';
 import {
   h, toast, modal, copyText, downloadBlob, loadScript, dayKey, addDays, fmtTime, fmtDay, fmtDayShort,
-  minutesBetween, durText, toDate, callAlarm, orderAlarm, soundSettingsModal, soundOn, setSound, unlockAudio, resizeImage, avatar
+  minutesBetween, durText, toDate, callAlarm, orderAlarm, speak, speechOn, soundSettingsModal, soundOn, setSound, unlockAudio, resizeImage, avatar
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
@@ -393,7 +393,28 @@ function panel(main, startTab) {
     } else { document.title = baseTitle; }
   }, 1000);
 
-  const alarmTimer = setInterval(() => { if (soundOn() && (newCount() > 0 || todayOrders.some(unseenReply))) orderAlarm(); }, 30000);
+  // 10 dakikayı geçen (henüz hazır olmayan) siparişler; kart üzerindeki "Gecikti" ile aynı ölçü
+  const isLate = (o) => (o.status === 'new' || o.status === 'preparing') && minutesBetween(o.createdAt, new Date()) >= 10;
+  const alarmTimer = setInterval(() => {
+    // Sesli okuma açıksa geciken siparişler için zil çalmaz; aşağıda konuşmayla bildirilir
+    const ring = todayOrders.some((o) => o.status === 'new' && !(speechOn() && isLate(o)));
+    if (soundOn() && (ring || todayOrders.some(unseenReply))) orderAlarm();
+  }, 30000);
+  // Yeni geciken sipariş hemen, süren gecikmeler 2 dakikada bir okunur
+  let announced = new Set(), spokenAt = 0;
+  const speechTimer = setInterval(() => {
+    if (!soundOn() || !speechOn()) return;
+    const late = todayOrders.filter(isLate).sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0));
+    if (!late.length || (late.every((o) => announced.has(o.id)) && Date.now() - spokenAt < 120000)) return;
+    announced = new Set(late.map((o) => o.id));
+    spokenAt = Date.now();
+    const o = late[0];
+    const min = Math.floor(minutesBetween(o.createdAt, new Date()));
+    const drinks = (o.items || []).map((i) => `${i.qty} ${i.name}`).join(', ');
+    speak(late.length === 1
+      ? `Dikkat. ${o.name} için verilen sipariş ${min} dakikadır bekliyor. ${drinks}`
+      : `Dikkat. ${late.length} sipariş gecikti. En uzun bekleyen ${o.name}, ${min} dakika.`);
+  }, 15000);
   // Cevaplanmayan personel çağrısı varken zil her 20 saniyede bir tekrar çalar.
   const callTimer = setInterval(() => { renderCalls(); if (soundOn() && openCalls.length > 0) callAlarm(); }, 20000);
 
@@ -434,6 +455,7 @@ function panel(main, startTab) {
     stationUnsubs.forEach((u) => u());
     clearInterval(dayTimer);
     clearInterval(alarmTimer);
+    clearInterval(speechTimer);
     clearInterval(callTimer);
     if (unsubCalls) unsubCalls();
     clearInterval(titleTimer);

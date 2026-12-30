@@ -150,7 +150,27 @@ export function loadScript(src) {
 
 // ---------- Sesli uyarı (Web Audio, ses dosyası gerekmez) ----------
 let actx = null;
+// ---------- Sesli (konuşmalı) uyarı: cihazın Türkçe okuma sesi ----------
+export const speechSupported = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+export const speechOn = () => speechSupported() && localStorage.getItem('cay.speech') !== '0';
+export const setSpeechOn = (on) => localStorage.setItem('cay.speech', on ? '1' : '0');
+let speechPrimed = false;
+export function speak(text, volume = 1) {
+  if (!speechSupported()) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'tr-TR';
+    u.voice = speechSynthesis.getVoices().find((v) => /^tr/i.test(v.lang)) || null;
+    u.rate = 0.95;
+    u.volume = volume;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch { /* yoksay */ }
+}
+
 export function unlockAudio() {
+  // iPhone, ekrana dokunulmadan konuşmaya da izin vermez: ilk dokunuşta sessizce hazırlanır
+  if (!speechPrimed && speechSupported()) { speechPrimed = true; speak(' ', 0); }
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
@@ -289,11 +309,23 @@ function soundSection(icon, color, title, tones, tone, setTone, volume, setVolum
     h('button', { class: 'btn', type: 'button', onclick: () => play() }, 'Sesi dene'));
 }
 
+// Geciken siparişin zil yerine konuşmayla bildirilmesi
+function speechSection() {
+  if (!speechSupported()) return h('p', { class: 'muted small', style: { margin: 0 } }, 'Bu cihaz sesli okumayı desteklemiyor; geciken siparişlerde zil çalar.');
+  return h('div', { class: 'stack', style: { gap: '8px' } },
+    h('label', { class: 'pick', style: { padding: 0 } },
+      h('input', { type: 'checkbox', checked: speechOn(), onchange: (e) => setSpeechOn(e.target.checked) }),
+      h('b', {}, 'Geciken siparişi sesli oku')),
+    h('div', { class: 'muted small' }, '10 dakikayı geçen siparişler zil yerine konuşmayla bildirilir, 2 dakikada bir tekrarlanır.'),
+    h('button', { class: 'btn ghost', type: 'button', onclick: () => speak('Dikkat. Ayşe Yılmaz için verilen sipariş 12 dakikadır bekliyor. 2 Çay.') }, '🔊 Örneği dinle'));
+}
+
 export function soundSettingsModal() {
   unlockAudio();
   modal('Ses ayarı', h('div', { class: 'stack' },
     soundSection('cup', '#1d4ed8', 'Sipariş sesi', ORDER_TONES, orderTone, setOrderTone, orderVolume, setOrderVolume, orderAlarm),
     soundSection('bell', '#b91c1c', 'Personel çağrısı sesi', CALL_TONES, callTone, setCallTone, callVolume, setCallVolume, callAlarm),
+    speechSection(),
     h('p', { class: 'muted small', style: { margin: 0 } }, 'Bu cihazda geçerlidir. Cihazın ses düzeyi de açık olmalı.')));
 }
 
