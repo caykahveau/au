@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.24.0', '30.12.2026 09:11', [
+    'Raporlarda sayıya dokununca ilgili siparişlerin ve çağrıların detayı açılıyor.'
+  ]],
   ['2.23.0', '29.12.2026 19:10', [
     'Raporlar bölümü varsayılan olarak bugünü gösteriyor.'
   ]],

@@ -12,12 +12,13 @@ import { drinkArt } from './drink-art.js';
 import {
   STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, setStaffNote, closedText, DEFAULT_CALL_PHRASES, answerCall, replyCall, prettyPhone, normalizePhone
 } from './data.js';
-import { computeStats, itemsText, orderDrinkCount } from './stats.js';
+import { computeStats, itemsText, orderDrinkCount, weekdayIndex } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
 import { pressTab } from './press.js';
 import { loadCallStats } from './call-stats.js';
+import { tap, detailModal } from './report-detail.js';
 import { activeUsersButton } from './active-users.js';
 import { feedbackTab } from './feedback.js';
 import { newsTab, newsBar } from './news.js';
@@ -1377,37 +1378,58 @@ function reportsTab(box, P) {
     } catch (e) { errToast(e); out.replaceChildren(h('div', { class: 'alert err' }, 'Rapor yüklenemedi.')); }
   }
 
-  function bars(rows, key, labelKey, unit) {
+  // Sayıya dokununca ilgili siparişler listelenir
+  function showOrders(title, list, extra) {
+    detailModal(title, `${list.length} sipariş · ${list.reduce((a, o) => a + orderDrinkCount(o), 0)} içecek`,
+      list.map((o) => ({
+        day: o.dayKey, at: o.createdAt, title: `#${o.number} ${o.name}`, body: itemsText(o),
+        extra: [o.note && `Not: ${o.note}`, o.staffNote && `Görevli notu: ${o.staffNote}`, o.customerReply && `Yanıt: ${o.customerReply}`, extra && extra(o)],
+        state: STATUS[o.status].label
+      })));
+  }
+  const valid = () => orders.filter((o) => o.status !== 'cancelled');
+  const personOrders = (p) => valid().filter((o) => (o.customerType === 'guest' ? '__guest__' : (o.userId || o.name)) === p.key);
+  const drinkOrders = (d) => valid().filter((o) => (o.items || []).some((i) => i.name === d.name));
+  const openDrink = (d) => showOrders(`${d.name} · ${d.qty} adet`, drinkOrders(d));
+  const openPerson = (p) => showOrders(p.name, personOrders(p));
+  const openWeekday = (w) => showOrders(w.name, valid().filter((o) => stats.weekday[weekdayIndex(o.dayKey)].name === w.name));
+
+  function bars(rows, key, labelKey, unit, open) {
     const max = Math.max(1, ...rows.map((r) => r[key]));
     return rows.length
-      ? rows.map((r) => h('div', { class: 'bar-row' }, h('span', {}, r[labelKey]), h('b', {}, `${r[key]}${unit || ''}`),
-          h('div', { class: 'bar' }, h('i', { style: { width: `${(r[key] / max) * 100}%` } }))))
+      ? rows.map((r) => tap(h('div', { class: 'bar-row' }, h('span', {}, r[labelKey]), h('b', {}, `${r[key]}${unit || ''}`),
+          h('div', { class: 'bar' }, h('i', { style: { width: `${(r[key] / max) * 100}%` } }))), () => open(r)))
       : [h('div', { class: 'muted' }, 'Veri yok')];
   }
 
   function render() {
     const s = stats;
-    const kpi = (v, l) => h('div', { class: 'kpi' }, h('b', {}, v), h('span', {}, l));
+    const kpi = (v, l, open) => tap(h('div', { class: 'kpi' }, h('b', {}, v), h('span', {}, l)), open);
+    const prepared = () => valid().filter((o) => minutesBetween(o.createdAt, o.times?.ready) != null);
     out.replaceChildren(
-      h('div', { class: 'muted' }, `${fmtDayShort(from)} – ${fmtDayShort(to)} arası (iptal edilenler hariç)`),
+      h('div', { class: 'muted' }, `${fmtDayShort(from)} – ${fmtDayShort(to)} arası (iptal edilenler hariç). Detay için sayıya dokunun.`),
       h('div', { class: 'kpis' },
-        kpi(s.totalOrders, 'Toplam sipariş'), kpi(s.totalDrinks, 'Toplam içecek'),
-        kpi(s.cancelled, 'İptal edilen'),
-        kpi(s.avgPrepMin == null ? '—' : durText(s.avgPrepMin), 'Ort. hazırlık süresi')),
+        kpi(s.totalOrders, 'Toplam sipariş', () => showOrders('Toplam sipariş', valid())),
+        kpi(s.totalDrinks, 'Toplam içecek', () => showOrders('Toplam içecek', valid())),
+        kpi(s.cancelled, 'İptal edilen', () => showOrders('İptal edilen', orders.filter((o) => o.status === 'cancelled'), (o) => closedText(o))),
+        kpi(s.avgPrepMin == null ? '—' : durText(s.avgPrepMin), 'Ort. hazırlık süresi',
+          () => showOrders('Hazırlık süreleri', prepared(), (o) => `Hazırlık: ${durText(minutesBetween(o.createdAt, o.times?.ready))}`))),
       h('div', { class: 'reports' },
-        h('div', { class: 'card' }, h('h3', {}, ic('star'), ' En çok tercih edilen içecekler'), ...bars(s.byDrink.slice(0, 5), 'qty', 'name', ' adet')),
-        h('div', { class: 'card' }, h('h3', {}, ic('cup'), ' İçecek türüne göre'), ...bars(s.byDrink, 'qty', 'name', ' adet')),
-        h('div', { class: 'card' }, h('h3', {}, ic('user'), ' Kişi bazında sipariş'), ...bars(s.byPerson, 'orders', 'name', ' sipariş')),
-        h('div', { class: 'card' }, h('h3', {}, ic('calendar'), ' Haftalık dağılım'), ...bars(s.weekday, 'orders', 'name', ' sipariş')),
+        h('div', { class: 'card' }, h('h3', {}, ic('star'), ' En çok tercih edilen içecekler'), ...bars(s.byDrink.slice(0, 5), 'qty', 'name', ' adet', openDrink)),
+        h('div', { class: 'card' }, h('h3', {}, ic('cup'), ' İçecek türüne göre'), ...bars(s.byDrink, 'qty', 'name', ' adet', openDrink)),
+        h('div', { class: 'card' }, h('h3', {}, ic('user'), ' Kişi bazında sipariş'), ...bars(s.byPerson, 'orders', 'name', ' sipariş', openPerson)),
+        h('div', { class: 'card' }, h('h3', {}, ic('calendar'), ' Haftalık dağılım'), ...bars(s.weekday, 'orders', 'name', ' sipariş', openWeekday)),
         h('div', { class: 'card' }, h('h3', {}, ic('calendar'), ' Günlük toplam sipariş'),
           s.byDay.length ? h('table', { class: 't' },
             h('tr', {}, h('th', {}, 'Gün'), h('th', {}, 'Sipariş'), h('th', {}, 'İçecek')),
-            ...s.byDay.map((d) => h('tr', {}, h('td', {}, fmtDayShort(d.day)), h('td', {}, d.orders), h('td', {}, d.drinks)))) : h('div', { class: 'muted' }, 'Veri yok')),
+            ...s.byDay.map((d) => tap(h('tr', {}, h('td', {}, fmtDayShort(d.day)), h('td', {}, d.orders), h('td', {}, d.drinks)),
+              () => showOrders(fmtDayShort(d.day), valid().filter((o) => o.dayKey === d.day))))) : h('div', { class: 'muted' }, 'Veri yok')),
         h('div', { class: 'card' }, h('h3', {}, ic('list'), ' Sipariş geçmişi'),
           orders.length ? h('table', { class: 't' },
             h('tr', {}, h('th', {}, 'Gün / Saat'), h('th', {}, 'Kişi'), h('th', {}, 'Durum')),
             ...[...orders].sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)).slice(0, 100).map((o) =>
-              h('tr', {}, h('td', {}, `${fmtDayShort(o.dayKey)} ${fmtTime(o.createdAt)}`), h('td', {}, `#${o.number} ${o.name}`), h('td', {}, STATUS[o.status].short)))) : h('div', { class: 'muted' }, 'Veri yok'),
+              tap(h('tr', {}, h('td', {}, `${fmtDayShort(o.dayKey)} ${fmtTime(o.createdAt)}`), h('td', {}, `#${o.number} ${o.name}`), h('td', {}, STATUS[o.status].short)),
+                () => showOrders(`Sipariş #${o.number}`, [o], closedText)))) : h('div', { class: 'muted' }, 'Veri yok'),
           orders.length > 100 ? h('div', { class: 'muted small' }, 'İlk 100 sipariş gösteriliyor; tamamı Excel\'de.') : null)));
   }
 

@@ -712,3 +712,10 @@ body.tight:has(.news-bar:not([hidden])) .home-head .home-logo { width: 34px; hei
 .chips .chip.f-new.on { background: #1d4ed8; color: #fff; }
 .chips .chip.f-preparing.on { background: #b45309; color: #fff; }
 .chips .chip.f-ready.on { background: #15803d; color: #fff; }
+
+/* Raporlar: dokunulabilir sayılar ve detay listesi */
+.tap { cursor: pointer; }
+.tap:active { opacity: .6; }
+.kpi.tap span::after, .bar-row.tap b::after { content: ' ›'; color: var(--muted); }
+.detail-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.detail-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }

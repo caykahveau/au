@@ -46,7 +46,7 @@ export function computeStats(orders) {
 
     const isGuest = o.customerType === 'guest';
     const pKey = isGuest ? '__guest__' : (o.userId || o.name);
-    const pRow = person.get(pKey) || { name: isGuest ? 'Misafirler (toplam)' : o.name, guest: isGuest, orders: 0, drinks: 0 };
+    const pRow = person.get(pKey) || { key: pKey, name: isGuest ? 'Misafirler (toplam)' : o.name, guest: isGuest, orders: 0, drinks: 0 };
     pRow.orders += 1; pRow.drinks += n;
     person.set(pKey, pRow);
     if (isGuest) { stats.guests.orders += 1; stats.guests.drinks += n; }
