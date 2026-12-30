@@ -38,6 +38,9 @@ function dishRow(text, i, hit) {
     m ? h('span', { class: 'kcal' }, `${m[2]} kkal`) : '');
 }
 
+// Meyve tatlı sayılmaz
+const isSweet = (d) => kindsOf('sweet', d).some((k) => k !== 'Meyve');
+
 // open: kart açık mı; onToggle: kullanıcı açıp kapatınca haber verir
 function dayCard(key, dishes, open, onToggle, hit) {
   const today = key === dayKey();
@@ -45,12 +48,14 @@ function dayCard(key, dishes, open, onToggle, hit) {
   const part = (opts) => date.toLocaleDateString('tr-TR', opts);
   const total = dishes.find((d) => /^Toplam:/i.test(d));
   const food = dishes.filter((d) => d !== total);
-  return h('details', { class: 'lunch-day' + (today ? ' today' : ''), open, ontoggle: (e) => onToggle?.(e.target.open) },
+  const sweet = food.find(isSweet);
+  return h('details', { class: 'lunch-day' + (today ? ' today' : '') + (sweet ? ' has-sweet' : ''), open, ontoggle: (e) => onToggle?.(e.target.open) },
     h('summary', {},
       h('span', { class: 'date-tile' }, h('b', {}, String(date.getDate())), h('small', {}, part({ month: 'short' }))),
       h('span', { class: 'day-title' },
         h('strong', {}, part({ weekday: 'long' })),
-        h('small', {}, today ? 'Bugünün menüsü' : food.map((d, i) => [ic(icon(d, i), 18), ' ']))),
+        h('small', {}, today ? 'Bugünün menüsü' : food.map((d, i) => [ic(icon(d, i), 18), ' '])),
+        sweet ? h('span', { class: 'sweet-badge' }, ic('sweet', 16), ` Tatlı: ${pretty(sweet.replace(/\s*\(?\s*\d+\s*(?:kkal|kcal)\s*\)?\.?$/i, ''))}`) : null),
       h('span', { class: 'chevron', 'aria-hidden': 'true' }, ic('chevron', 20))),
     h('ul', {}, food.map((d, i) => dishRow(d, i, hit))),
     total ? h('div', { class: 'lunch-total' }, total) : '');
@@ -60,13 +65,13 @@ export function lunchView(main, _args, ctx) {
   ctx.setTitle('Öğle yemeği', '#/');
   const list = h('div', { class: 'stack' }, h('div', { class: 'spinner' }, 'Yükleniyor…'));
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Yemek ara (ör. mercimek, köfte)', 'aria-label': 'Yemek ara', autocomplete: 'off', oninput: () => { group = kind = null; render(); } });
-  // Çeşide göre süzme: "Ana yemek" / "Tatlı", ardından alt çeşit
+  // Tatlıya göre süzme: "Tatlı", ardından tatlı çeşidi
   let group = null, kind = null;
   const groupRow = h('div', { class: 'chips' });
   const kindRow = h('div', { class: 'chips', hidden: true });
   main.append(h('div', { class: 'stack' }, search, groupRow, kindRow, list));
   const chip = (label, on, onclick) => h('button', { class: 'chip' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), onclick }, label);
-  const hasKind = (d) => { const k = kindsOf(group, d); return kind ? k.includes(kind) : k.length > 0; };
+  const hasKind = (d) => { const k = kindsOf(group, d); return kind ? k.includes(kind) : (group === 'sweet' ? isSweet(d) : k.length > 0); };
   function renderChips() {
     groupRow.replaceChildren(...Object.entries(GROUPS).map(([id, g]) => chip(g.label, group === id, () => {
       group = group === id ? null : id; kind = null; search.value = ''; render();
@@ -84,7 +89,8 @@ export function lunchView(main, _args, ctx) {
     const today = dayKey();
     const q = fold(search.value);
     renderChips();
-    if (group) { renderFound(hasKind, today, 'Bu çeşitte yemek bulunamadı.'); return; }
+    if (group) { renderFound(hasKind, today, 'Bu çeşitte tatlı bulunamadı.'); return; }
+    if (q === 'tatli') { renderFound(isSweet, today, 'Listede tatlı bulunamadı.'); return; } // "tatlı" yazınca tatlı olan günler
     if (q.length >= 2) { renderFound((d) => matches(d, q), today, 'Bu yemek listede bulunamadı.'); return; }
     const card = (k) => dayCard(k, days[k], opened.get(k) ?? k === today, (v) => opened.set(k, v));
     const keys = Object.keys(days).sort();

@@ -1,6 +1,10 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.26.0', '30.12.2026 09:22', [
+    'Öğle yemeği listesinde tatlı olan günler pembe çerçeve ve etiketle gösteriliyor; arama kutusuna "tatlı" yazınca bu günler listeleniyor.',
+    '"Ana yemek" arama düğmesi kaldırıldı.'
+  ]],
   ['2.25.0', '30.12.2026 09:16', [
     'Öğle yemeği listesinde ana yemek ve tatlı çeşidine göre arama eklendi.'
   ]],

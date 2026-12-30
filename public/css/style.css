@@ -719,3 +719,9 @@ body.tight:has(.news-bar:not([hidden])) .home-head .home-logo { width: 34px; hei
 .kpi.tap span::after, .bar-row.tap b::after { content: ' ›'; color: var(--muted); }
 .detail-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .detail-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+
+/* Öğle yemeği: tatlı olan günler */
+.lunch-day.has-sweet { border: 2px solid #db2777; }
+.lunch-day.has-sweet:not(.today) > summary { background: #fdf2f8; }
+.lunch-day.has-sweet:not(.today) .date-tile { background: #db2777; color: #fff; }
+.sweet-badge { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; width: fit-content; margin-top: 4px; padding: 2px 10px; border-radius: 99px; background: #db2777; color: #fff; font-size: .8rem; font-weight: 700; }
