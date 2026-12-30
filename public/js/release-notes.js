@@ -1,6 +1,10 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.28.0', '30.12.2026 14:14', [
+    'Sohbete emoji düğmesi eklendi.',
+    'Sohbette bir mesaja "Cevapla" ile alıntılayarak yanıt yazılabiliyor.'
+  ]],
   ['2.27.0', '30.12.2026 09:26', [
     'Öğle yemeğinde tatlı olan günün kartı kapalı geliyor; tatlının adı görünüyor, dokununca menünün tamamı açılıyor.'
   ]],

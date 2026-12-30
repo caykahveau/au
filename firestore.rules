@@ -352,7 +352,7 @@ service cloud.firestore {
     match /chat/{id} {
       allow read: if isAllowed();
       allow create: if isAllowed()
-        && request.resource.data.keys().hasOnly(['uid', 'name', 'real', 'text', 'createdAt', 'file'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'real', 'text', 'createdAt', 'file', 'replyTo'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
@@ -362,6 +362,12 @@ service cloud.firestore {
             || (request.resource.data.file.keys().hasOnly(['name', 'type', 'size', 'thumb'])
                 && request.resource.data.file.name is string && request.resource.data.file.name.size() <= 100
                 && request.resource.data.file.get('thumb', '') is string && request.resource.data.file.get('thumb', '').size() <= 100000))
+        // Cevaplanan mesajın kısa alıntısı
+        && (!('replyTo' in request.resource.data)
+            || (request.resource.data.replyTo.keys().hasOnly(['id', 'name', 'text'])
+                && request.resource.data.replyTo.id is string && request.resource.data.replyTo.id.size() <= 64
+                && request.resource.data.replyTo.name is string && request.resource.data.replyTo.name.size() <= 40
+                && request.resource.data.replyTo.text is string && request.resource.data.replyTo.text.size() <= 200))
         && realName();
       // Başkasının mesajında yalnızca kendi emoji tepkisi eklenip kaldırılabilir
       allow update: if isAllowed()

@@ -5,6 +5,10 @@ import { h, toast, modal, fmtTime, toDate, dayKey } from './util.js';
 import { ic } from './icons.js';
 
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const EMOJIS = ['😀', '😂', '🙂', '😊', '😉', '😍', '🥰', '😎', '🤔', '😅', '😢', '😭', '😡', '😮', '😴', '🤒',
+  '👍', '👎', '👏', '🙏', '💪', '👋', '🤝', '👌', '❤️', '💐', '🌹', '🎉', '🎂', '☕', '🍵', '🍰', '✅', '❌', '⏰', '❓'];
+// Alıntıda görünen kısa metin
+const snippet = (m) => Array.from(m.text || (m.file ? `📎 ${m.file.name}` : '')).slice(0, 90).join('');
 const MAX_DATA = 900000; // Firestore belge sınırının (1 MB) altında kalacak veri adresi uzunluğu
 const SEEN = 'cay.chatSeen';
 const COLORS = ['#c2185b', '#7b1fa2', '#1565c0', '#00796b', '#e65100', '#5d4037', '#2e7d32', '#b71c1c'];
@@ -113,6 +117,7 @@ export function chatView(main, _args, ctx) {
   let msgs = [];
   let pending = null;
   let picker = null;
+  let reply = null; // cevap verilen mesajın alıntısı: { id, name, text }
 
   const list = h('div', { class: 'chat-list' }, h('div', { class: 'spinner' }, 'Yükleniyor…'));
   const nameEl = h('b', {}, myName);
@@ -124,6 +129,43 @@ export function chatView(main, _args, ctx) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); }
   });
+
+  // ---- Cevapla ----
+  const replyBar = h('div', { class: 'chat-pending chat-replying', hidden: true });
+  function paintReply() {
+    replyBar.hidden = !reply;
+    replyBar.replaceChildren(...(reply ? [
+      h('span', {}, `${reply.name} kişisine cevap`, h('small', {}, reply.text)),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Cevaplamayı iptal et', onclick: () => { reply = null; paintReply(); } }, ic('close', 18))
+    ] : []));
+  }
+  function startReply(m) {
+    closePicker();
+    reply = { id: m.id, name: m.name, text: snippet(m) };
+    paintReply(); toggleEmoji(false); input.focus(); stick();
+  }
+  function showOriginal(id) {
+    const el = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (!el) { toast('Bu mesaj artık listede yok'); return; }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1500);
+  }
+
+  // ---- Emoji düğmesi: seçilen emoji imlecin olduğu yere eklenir ----
+  const emojiPanel = h('div', { class: 'chat-emojis', hidden: true },
+    EMOJIS.map((e) => h('button', { type: 'button', onclick: () => {
+      if (input.value.length + e.length > 2000) return;
+      input.setRangeText(e, input.selectionStart, input.selectionEnd, 'end');
+      grow();
+    } }, e)));
+  const emojiBtn = h('button', { type: 'button', class: 'chat-ico chat-emoji-btn', 'aria-label': 'Emoji ekle', 'aria-expanded': 'false', onclick: () => toggleEmoji(emojiPanel.hidden) }, '😊');
+  function toggleEmoji(open) {
+    emojiPanel.hidden = !open;
+    emojiBtn.setAttribute('aria-expanded', String(open));
+    if (open && !window.matchMedia('(pointer: fine)').matches) input.blur(); // telefonda klavye paneli örtmesin
+    stick();
+  }
 
   function paintPending() {
     preview.hidden = !pending;
@@ -152,12 +194,15 @@ export function chatView(main, _args, ctx) {
       if (file.thumb) msg.file.thumb = file.thumb;
       batch.set(doc(db, 'chatFiles', ref.id), { uid, data: file.data, createdAt: serverTimestamp() });
     }
+    const answered = reply;
+    if (answered) msg.replyTo = answered;
     batch.set(ref, msg);
-    input.value = ''; grow(); pending = null; paintPending();
+    input.value = ''; grow(); pending = null; paintPending(); reply = null; paintReply(); toggleEmoji(false);
     batch.commit().catch((e) => {
       console.error(e);
       if (!input.value) { input.value = text; grow(); }
       if (!pending) { pending = file; paintPending(); }
+      if (!reply) { reply = answered; paintReply(); }
       toast('Gönderilemedi: ' + (e.code || e.message), 'err', 5000);
     });
     list.scrollTop = list.scrollHeight;
@@ -276,10 +321,13 @@ export function chatView(main, _args, ctx) {
       bubble.append(...[
         mine ? null : h('div', { class: 'who', style: { color: colorOf(m.uid) } }, m.name,
           session.isAdmin && m.real && m.real !== m.name ? h('small', {}, ` (${m.real})`) : null),
+        m.replyTo ? h('button', { type: 'button', class: 'chat-quote', onclick: () => showOriginal(m.replyTo.id) },
+          h('b', {}, m.replyTo.name), h('span', {}, m.replyTo.text)) : null,
         filePart(m),
         m.text ? h('div', { class: 'text' }, m.text) : null,
         h('div', { class: 'meta' },
           h('span', {},
+            h('button', { type: 'button', class: 'react-btn reply-btn', onclick: () => startReply(m) }, 'Cevapla'),
             h('button', { type: 'button', class: 'react-btn', onclick: () => openPicker(m, bubble) }, 'Tepki'),
             mine ? h('button', { type: 'button', class: 'react-btn edit-btn', onclick: () => editMessage(m) }, 'Düzenle') : null,
             session.isAdmin ? h('button', { type: 'button', class: 'react-btn del-btn', onclick: () => remove(m) }, 'Sil') : null),
@@ -288,7 +336,7 @@ export function chatView(main, _args, ctx) {
       const chips = Object.entries(counts).map(([e, n]) => h('button', {
         type: 'button', class: (m.reactions || {})[uid] === e ? 'on' : '', onclick: () => react(m, e)
       }, n > 1 ? `${e} ${n}` : e));
-      out.push(h('div', { class: 'msg' + (mine ? ' mine' : '') }, bubble, chips.length ? h('div', { class: 'reacts' }, chips) : null));
+      out.push(h('div', { class: 'msg' + (mine ? ' mine' : ''), 'data-id': m.id }, bubble, chips.length ? h('div', { class: 'reacts' }, chips) : null));
     }
     list.replaceChildren(...out);
     stick();
@@ -297,11 +345,13 @@ export function chatView(main, _args, ctx) {
   const box = h('div', { class: 'chat' }, list,
     h('div', { class: 'chat-compose' },
       h('div', { class: 'chat-me' }, 'Adınız: ', nameEl, h('button', { type: 'button', class: 'link', onclick: editName }, 'değiştir')),
+      replyBar,
       preview,
+      emojiPanel,
       h('div', { class: 'chat-row' },
         h('div', { class: 'chat-pill' },
           h('button', { type: 'button', class: 'chat-ico', 'aria-label': 'Dosya veya fotoğraf ekle', onclick: () => fileIn.click() }, ic('clip', 24)),
-          input, micBtn),
+          emojiBtn, input, micBtn),
         h('button', { type: 'button', class: 'chat-send', 'aria-label': 'Gönder', onclick: send }, ic('send', 22))),
       fileIn));
   box.style.top = `${document.querySelector('.topbar')?.offsetHeight || 56}px`;

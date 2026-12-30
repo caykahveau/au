@@ -37,6 +37,8 @@ const SECTIONS = [
   ['chat', 'Sohbet', [
     'Herkesin yazıştığı ortak bir odadır.',
     'Fotoğraf ve dosya (en fazla 650 KB) gönderebilir, mesajlara tepki verebilirsiniz.',
+    'Bir mesajın altındaki "Cevapla" ile o mesajı alıntılayarak yanıt yazabilirsiniz.',
+    'Mesaj kutusundaki 😊 düğmesiyle emoji ekleyebilirsiniz.',
     'Kendi mesajınızı düzenleyebilir, görünen adınızı değiştirebilirsiniz.'
   ]],
   ['gear', 'Ayarlar', [
