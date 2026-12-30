@@ -10,7 +10,7 @@ import {
 } from './util.js';
 import { drinkArt } from './drink-art.js';
 import {
-  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, setStaffNote, closedText, DEFAULT_CALL_PHRASES, answerCall, replyCall, prettyPhone, normalizePhone
+  STATUS, FLOW, OPEN_STATUSES, dataOf, sortUsers, sortDrinks, categoryRank, DEFAULT_DRINKS, setOrderStatus, setStaffNote, setReplySeen, unseenReply, closedText, DEFAULT_CALL_PHRASES, answerCall, replyCall, prettyPhone, normalizePhone
 } from './data.js';
 import { computeStats, itemsText, orderDrinkCount, weekdayIndex } from './stats.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
@@ -385,14 +385,15 @@ function panel(main, startTab) {
   const titleTimer = setInterval(() => {
     const n = newCount();
     const calls = openCalls.length;
-    if (calls > 0 || n > 0) {
+    const replies = todayOrders.filter(unseenReply).length;
+    if (calls > 0 || n > 0 || replies > 0) {
       flip = !flip;
-      const alert = calls > 0 ? `Personel çağrısı${calls > 1 ? ` (${calls})` : ''}` : `(${n}) Yeni sipariş`;
+      const alert = calls > 0 ? `Personel çağrısı${calls > 1 ? ` (${calls})` : ''}` : n > 0 ? `(${n}) Yeni sipariş` : `(${replies}) Yeni yanıt`;
       document.title = flip ? alert : baseTitle;
     } else { document.title = baseTitle; }
   }, 1000);
 
-  const alarmTimer = setInterval(() => { if (soundOn() && newCount() > 0) orderAlarm(); }, 30000);
+  const alarmTimer = setInterval(() => { if (soundOn() && (newCount() > 0 || todayOrders.some(unseenReply))) orderAlarm(); }, 30000);
   // Cevaplanmayan personel çağrısı varken zil her 20 saniyede bir tekrar çalar.
   const callTimer = setInterval(() => { renderCalls(); if (soundOn() && openCalls.length > 0) callAlarm(); }, 20000);
 
@@ -481,6 +482,11 @@ function ordersTab(box, P) {
   const filters = h('div', { class: 'chips' });
   const summary = h('div');
   const list = h('div', { class: 'board' });
+  // Görülmemiş yanıt varsa listenin üstünde yanıp sönen şerit; dokununca o siparişe gider
+  const replyBanner = h('button', { type: 'button', class: 'reply-banner', hidden: true, onclick: () => {
+    filter = 'active'; render();
+    list.querySelector('.reply-alert')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } });
 
   box.append(
     h('div', { class: 'toolbar' },
@@ -489,7 +495,7 @@ function ordersTab(box, P) {
       document.fullscreenEnabled ? h('button', { class: 'btn sm ghost desk-only', type: 'button', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()) }, ' ⛶ Tam ekran') : null,
       h('button', { class: 'btn sm ghost', type: 'button', onclick: soundSettingsModal }, ic('gear'), ' Ses ayarı'),
       session.isAdmin ? h('button', { class: 'btn sm ghost', style: { color: 'var(--err)' }, onclick: clearDay }, ic('trash'), ' Günü temizle') : null),
-    dayNote, filters, summary, list);
+    dayNote, replyBanner, filters, summary, list);
   paintDay();
 
   // Deneme kayıtları için: seçili günün tüm siparişlerini siler (yalnızca yönetici).
@@ -567,7 +573,14 @@ function ordersTab(box, P) {
         h('button', { class: 'btn', type: 'button', style: { flex: '1 1 100%' }, onclick: () => replyModal(c, live.id) }, ic('note'), ' Yanıt yaz')) : null);
   }
 
+  function paintReplyBanner() {
+    const waiting = date === P.today() ? orders.filter(unseenReply) : [];
+    replyBanner.hidden = !waiting.length;
+    if (waiting.length) replyBanner.replaceChildren(ic('chat', 24), ` ${waiting.length} yeni yanıt: ${waiting.map((o) => o.name).join(', ')}`);
+  }
+
   function render() {
+    paintReplyBanner();
     // Geniş ekranda Yeni / Hazırlanıyor / Hazır zaten sütun olduğu için düğmeleri gösterilmez
     const wide = wideScreen.matches;
     if (wide && ['new', 'preparing', 'ready'].includes(filter)) filter = 'active';
@@ -655,7 +668,7 @@ function ordersTab(box, P) {
       try { await setOrderStatus(o.id, st, session.isAdmin ? 'Yönetici' : session.staffName || 'Görevli'); } catch (e) { errToast(e); }
     };
     const late = (o.status === 'new' || o.status === 'preparing') && waiting != null && waiting >= 10;
-    return h('article', { class: `order s-${o.status}` + (fresh.has(o.id) ? ' fresh' : '') + (late ? ' late' : '') + (o.status === 'new' ? ' alert-new' : '') },
+    return h('article', { class: `order s-${o.status}` + (fresh.has(o.id) ? ' fresh' : '') + (late ? ' late' : '') + (o.status === 'new' ? ' alert-new' : '') + (unseenReply(o) ? ' reply-alert' : '') },
       h('div', { class: 'order-top' },
         o.status === 'new' ? h('span', { class: 'new-badge' }, 'YENİ') : null,
         avatar(o.name, o.customerType === 'user' ? photos[o.userId] : '', 40),
@@ -667,7 +680,13 @@ function ordersTab(box, P) {
       o.voice ? voicePlayer(o) : null,
       o.note ? h('div', { class: 'note' }, ic('note'), ' ' + o.note) : null,
       o.staffNote ? h('div', { class: 'staff-note' }, `Görevli notu: ${o.staffNote}`) : null,
-      o.customerReply ? h('div', { class: 'note' }, ic('chat'), ` Kişinin yanıtı: ${o.customerReply}`) : null,
+      unseenReply(o) ? h('div', { class: 'reply-new' },
+        h('div', {}, h('b', {}, 'YENİ YANIT'), h('div', {}, o.customerReply)),
+        h('button', { type: 'button', class: 'btn sm', onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { await setReplySeen(o.id, o.customerReply); } catch (err) { errToast(err); render(); }
+        } }, ic('check'), ' Gördüm'))
+        : o.customerReply ? h('div', { class: 'note' }, ic('chat'), ` Kişinin yanıtı: ${o.customerReply}`) : null,
       closedText(o) ? h('div', { class: 'muted small' }, closedText(o)) : null,
       h('div', { class: 'meta' },
         h('span', { class: `status s-${o.status}` }, STATUS[o.status].label),

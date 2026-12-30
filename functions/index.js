@@ -106,6 +106,20 @@ exports.notifyCall = onDocumentWritten({ document: 'calls/{uid}', region: REGION
   });
 });
 
+// Sipariş sahibi görevli notuna yanıt yazınca görevli ve yönetici cihazlarına bildirim gider.
+exports.notifyCustomerReply = onDocumentUpdated({ document: 'orders/{id}', region: REGION }, async (event) => {
+  const before = event.data.before.data();
+  const o = event.data.after.data();
+  if (!o.customerReply || o.customerReply === before.customerReply || !['new', 'preparing', 'ready'].includes(o.status)) return;
+  await push({
+    station: await stationOf(o.userId),
+    title: `Yanıt geldi · sipariş #${o.number}`,
+    body: `${o.name}: ${o.customerReply}`.slice(0, 240),
+    tag: `order-reply-${event.params.id}`,
+    url: './#/admin/orders'
+  });
+});
+
 // Personel çağrısı yanıtlanınca (yazılı yanıt ya da "ilgilenildi") çağıranın cihazlarına bildirim gider.
 exports.notifyCallReply = onDocumentUpdated({ document: 'calls/{uid}', region: REGION }, async (event) => {
   const before = event.data.before.data();

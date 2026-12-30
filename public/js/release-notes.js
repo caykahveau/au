@@ -1,6 +1,10 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.30.0', '30.12.2026 14:37', [
+    'Görevli notuna yanıt gelince sipariş kartı yanıp sönüyor ve "Gördüm" denene kadar ses tekrar ediyor.',
+    'Yanıt geldiğinde görevliye arka planda bildirim gidiyor.'
+  ]],
   ['2.29.0', '30.12.2026 14:19', [
     'Sohbette mesajın altındaki emojiye dokununca kimlerin tepki verdiği görülüyor.'
   ]],

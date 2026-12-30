@@ -438,11 +438,13 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (isStaff()
             && request.resource.data.status in ['new', 'preparing', 'ready', 'delivered', 'cancelled']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times', 'staffNote', 'statusBy'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'times', 'staffNote', 'statusBy', 'replySeen'])
             && request.resource.data.get('statusBy', '') is string
             && request.resource.data.get('statusBy', '').size() <= 60
             && request.resource.data.get('staffNote', '') is string
-            && request.resource.data.get('staffNote', '').size() <= 200)
+            && request.resource.data.get('staffNote', '').size() <= 200
+            && request.resource.data.get('replySeen', '') is string
+            && request.resource.data.get('replySeen', '').size() <= 200)
         || (signedIn()
             && resource.data.ownerUid == request.auth.uid
             && resource.data.status == 'new'

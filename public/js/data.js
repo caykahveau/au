@@ -109,6 +109,12 @@ export function setStaffNote(orderId, text) {
   return updateDoc(doc(db, 'orders', orderId), { staffNote: String(text || '').trim().slice(0, 200) });
 }
 
+// Kişinin yanıtı görevli "Gördüm" diyene kadar uyarı verir
+export const unseenReply = (o) => !!o.customerReply && o.customerReply !== o.replySeen && ['new', 'preparing', 'ready'].includes(o.status);
+export function setReplySeen(orderId, text) {
+  return updateDoc(doc(db, 'orders', orderId), { replySeen: text });
+}
+
 export function closedText(o) {
   if (o.status !== 'cancelled' && o.status !== 'delivered') return '';
   const what = o.status === 'cancelled' ? 'İptal eden' : 'Teslim eden';
