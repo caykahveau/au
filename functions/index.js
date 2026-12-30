@@ -173,6 +173,20 @@ exports.notifyPressCall = onDocumentCreated({ document: 'pressCalls/{id}', regio
   }
 });
 
+// Basın görevlisi çağrıyı reddedince çağıran kişinin cihazlarına gerekçeyle bildirim gider.
+exports.notifyPressReject = onDocumentUpdated({ document: 'pressCalls/{id}', region: REGION }, async (event) => {
+  const before = event.data.before.data();
+  const c = event.data.after.data();
+  if (c.status !== 'rejected' || before.status === 'rejected') return;
+  const snap = await db.collection('pushTokens').where('uid', '==', c.ownerUid).get();
+  await send(snap.docs.map((d) => d.id), {
+    title: 'Basın çağrınız reddedildi',
+    body: `${c.officerName}: ${c.reply || ''}`.slice(0, 240),
+    tag: `press-reject-${event.params.id}`,
+    url: './#/press-call'
+  });
+});
+
 // Yönetici, kişi ve görevli şifrelerini panelden değiştirir (tarayıcı başkasının şifresini değiştiremez).
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getAuth } = require('firebase-admin/auth');

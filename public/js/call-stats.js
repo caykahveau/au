@@ -4,7 +4,7 @@ import { h, toDate, dayKey, fmtDayShort, fmtTime, durText } from './util.js';
 import { ic } from './icons.js';
 import { tap, detailModal } from './report-detail.js';
 
-const PRESS_STATE = { open: 'Bekliyor', seen: 'İlgileniliyor', done: 'Tamamlandı', cancelled: 'İptal' };
+const PRESS_STATE = { open: 'Bekliyor', seen: 'İlgileniliyor', done: 'Tamamlandı', rejected: 'Reddedildi', cancelled: 'İptal' };
 const STAFF_STATE = { open: 'Cevapsız', done: 'İlgilenildi', cancelled: 'İptal' };
 const KINDS = { photo: 'Fotoğraf', video: 'Video' };
 
@@ -68,6 +68,7 @@ export async function loadCallStats(from, to) {
       kpi(pValid.length, 'Toplam çağrı', pValid, PRESS_STATE),
       kpi(count(press, 'done'), 'Tamamlanan', only(press, 'done'), PRESS_STATE),
       kpi(count(press, 'open', 'seen'), 'Bekleyen', only(press, 'open', 'seen'), PRESS_STATE),
+      kpi(count(press, 'rejected'), 'Reddedilen', only(press, 'rejected'), PRESS_STATE),
       kpi(count(press, 'cancelled'), 'İptal edilen', only(press, 'cancelled'), PRESS_STATE)),
     h('div', { class: 'reports' },
       bars('Görevli bazında', tally(pValid, (c) => c.officerName), pValid, (c) => c.officerName, PRESS_STATE),

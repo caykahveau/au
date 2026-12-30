@@ -11,7 +11,8 @@ import { newsBar } from './news.js';
 import { pushSupport, pushPermission, hasToken, enablePush, refreshPush, releasePush } from './push.js';
 
 const KINDS = { photo: 'Fotoğraf', video: 'Video' };
-const STATE = { open: 'Gönderildi', seen: 'İlgileniliyor', done: 'Tamamlandı', cancelled: 'İptal edildi' };
+const STATE = { open: 'Gönderildi', seen: 'İlgileniliyor', done: 'Tamamlandı', rejected: 'Reddedildi', cancelled: 'İptal edildi' };
+const REJECT_REASONS = ['Başka bir çekimdeyim', 'Şu an müsait değilim', 'İzinliyim'];
 const OPEN = ['open', 'seen'];
 const FRESH_MS = 150000; // görevlinin ekranı açıkken 60 sn'de bir haber gelir
 const seenText = (d) => (d ? 'son görülme ' + fmtDateTime(d) : 'henüz görülmedi');
@@ -127,12 +128,18 @@ export function pressCallView(main, _args, ctx) {
   const pastTitle = h('summary');
   const pastList = h('div', { class: 'stack' });
   const past = h('details', { class: 'past-box' }, pastTitle, pastList);
+  let knownRejected = null;
   const myCard = (c) => callCard(c, c.officerName,
     c.status === 'open' ? [h('button', { class: 'btn sm ghost', type: 'button', onclick: () => updateDoc(doc(db, 'pressCalls', c.id), { status: 'cancelled' }).catch(errToast) }, 'İptal et')] : []);
   const unsubMine = onSnapshot(query(collection(db, 'pressCalls'), where('ownerUid', '==', uid)), (s) => {
     const all = newestFirst(s);
     const today = new Date().toDateString();
-    const active = all.filter((c) => OPEN.includes(c.status) && new Date(millis(c)).toDateString() === today);
+    // Bugün reddedilen çağrı da açıkta durur; kişi başka görevli çağırabileceğini görsün
+    const active = all.filter((c) => [...OPEN, 'rejected'].includes(c.status) && new Date(millis(c)).toDateString() === today);
+    // Ekran açıkken reddedilirse hemen haber ver
+    const rejected = active.filter((c) => c.status === 'rejected');
+    if (knownRejected) rejected.filter((c) => !knownRejected.has(c.id)).forEach((c) => toast(`${c.officerName} çağrınızı reddetti: ${c.reply || ''}`, 'err', 8000));
+    knownRejected = new Set(rejected.map((c) => c.id));
     const old = all.filter((c) => !active.includes(c)).slice(0, 5);
     pastTitle.textContent = `Önceki çağrılarım (${old.length})`;
     pastList.replaceChildren(...old.map(myCard));
@@ -161,13 +168,24 @@ export function pressView(main, _args, ctx) {
     } }, field, h('button', { class: 'btn big', type: 'submit' }, 'Gönder')));
     setTimeout(() => field.focus(), 50);
   }
+  // Reddetme: gerekçe seçilir ya da yazılır; çağıran kişi gerekçeyi görür
+  function reject(c) {
+    const field = h('input', { class: 'input', maxlength: '200', placeholder: 'Başka bir gerekçe yazın…' });
+    const send = (reason) => { if (!reason.trim()) { toast('Gerekçe seçin ya da yazın', 'err'); return; } close(); set(c, { status: 'rejected', reply: reason.trim() }); };
+    const close = modal(`${c.name} · çağrıyı reddet`, h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); send(field.value); } },
+      h('div', { class: 'muted' }, 'Gerekçe çağıran kişiye bildirilir.'),
+      REJECT_REASONS.map((r) => h('button', { class: 'btn ghost', type: 'button', onclick: () => send(r) }, r)),
+      field,
+      h('button', { class: 'btn big reject-btn', type: 'submit' }, 'Reddet')));
+  }
   function paint() {
     const open = calls.filter((c) => OPEN.includes(c.status));
     const past = calls.filter((c) => !OPEN.includes(c.status)).slice(0, 20);
     const card = (c) => callCard(c, c.name, [
       c.status === 'open' ? h('button', { class: 'btn sm', type: 'button', onclick: () => set(c, { status: 'seen' }) }, 'İlgileniyorum') : null,
       OPEN.includes(c.status) ? h('button', { class: 'btn sm ok', type: 'button', onclick: () => set(c, { status: 'done' }) }, ic('check'), ' Tamamlandı') : null,
-      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => note(c) }, ic('note'), ' Not yaz')
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => note(c) }, ic('note'), ' Not yaz'),
+      OPEN.includes(c.status) ? h('button', { class: 'btn sm reject-btn', type: 'button', onclick: () => reject(c) }, ic('close', 18), ' Reddet') : null
     ].filter(Boolean));
     list.replaceChildren(
       ...(open.length ? open.map(card) : [h('div', { class: 'empty' }, 'Bekleyen çağrı yok.')]),

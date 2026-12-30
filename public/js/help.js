@@ -27,7 +27,8 @@ const SECTIONS = [
   ]],
   ['camera', 'Basın görevlisi çağırma', [
     'Bu bölüm yalnızca yetki verilen kişilerde görünür.',
-    'Fotoğraf ya da video seçin, görevliyi seçip "Görevliyi çağır"a dokunun. İsterseniz telefonla ya da WhatsApp ile de ulaşabilirsiniz.'
+    'Fotoğraf ya da video seçin, görevliyi seçip "Görevliyi çağır"a dokunun. İsterseniz telefonla ya da WhatsApp ile de ulaşabilirsiniz.',
+    'Görevli çağrıyı reddederse gerekçesi görünür ve size bildirim gelir; başka bir görevli çağırabilirsiniz.'
   ]],
   ['lunch', 'Öğle yemeği ve duyurular', [
     'Alt menüdeki "Öğle yemeği"nden yemek listesini görün.',

@@ -123,8 +123,10 @@ service cloud.firestore {
       // Görevli: durum ve not. Çağıran: yalnızca bekleyen çağrısını iptal eder.
       allow update: if (isPress() && resource.data.officerId == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reply', 'handledAt'])
-            && request.resource.data.status in ['open', 'seen', 'done', 'cancelled']
-            && request.resource.data.get('reply', '') is string && request.resource.data.get('reply', '').size() <= 200)
+            && request.resource.data.status in ['open', 'seen', 'done', 'cancelled', 'rejected']
+            && request.resource.data.get('reply', '') is string && request.resource.data.get('reply', '').size() <= 200
+            // Reddetme gerekçesiz olmaz
+            && (request.resource.data.status != 'rejected' || request.resource.data.get('reply', '').size() > 0))
         || (signedIn() && resource.data.ownerUid == request.auth.uid && resource.data.status == 'open'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
             && request.resource.data.status == 'cancelled');
