@@ -1,6 +1,6 @@
 // Basit PWA servis çalışanı: uygulama kabuğunu önbelleğe alır.
 // Firestore / Auth istekleri asla önbelleğe alınmaz (gerçek zamanlı veri).
-const CACHE = 'cay-kahve-v86';
+const CACHE = 'cay-kahve-v87';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/firebase.js', 'js/firebase-config.js', 'js/util.js','js/icons.js', 'js/release-notes.js', 'js/data.js',

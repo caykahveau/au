@@ -738,3 +738,6 @@ body.tight:has(.news-bar:not([hidden])) .home-head .home-logo { width: 34px; hei
 .chat-quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .bubble .reply-btn { color: var(--brand); font-weight: 700; margin-right: 8px; }
 .msg.flash .bubble { box-shadow: 0 0 0 3px #f5b301; }
+.reactor { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.reactor b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.reactor-emoji { font-size: 1.4rem; }

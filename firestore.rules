@@ -371,7 +371,10 @@ service cloud.firestore {
         && realName();
       // Başkasının mesajında yalnızca kendi emoji tepkisi eklenip kaldırılabilir
       allow update: if isAllowed()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'reactionNames'])
+        && request.resource.data.get('reactionNames', {}).diff(resource.data.get('reactionNames', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.get('reactionNames', {}).get(request.auth.uid, '') is string
+        && request.resource.data.get('reactionNames', {}).get(request.auth.uid, '').size() <= 40
         && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
         && request.resource.data.reactions.get(request.auth.uid, '👍') in ['👍', '❤️', '😂', '😮', '😢', '🙏'];
       // Gönderen kendi mesajının yazısını düzenleyebilir ("düzenlendi" olarak görünür)

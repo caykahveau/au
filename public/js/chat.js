@@ -242,10 +242,24 @@ export function chatView(main, _args, ctx) {
   function closePicker() { if (picker) { picker.remove(); picker = null; } }
   function react(m, emoji) {
     const mine = (m.reactions || {})[uid];
-    updateDoc(doc(db, 'chat', m.id), { [`reactions.${uid}`]: mine === emoji ? deleteField() : emoji })
+    const off = mine === emoji;
+    // Tepkiyi verenin adı da saklanır ("Tepki verenler" listesi için)
+    updateDoc(doc(db, 'chat', m.id), { [`reactions.${uid}`]: off ? deleteField() : emoji, [`reactionNames.${uid}`]: off ? deleteField() : myName })
       .catch((e) => toast('Tepki verilemedi: ' + (e.code || e.message), 'err'));
     closePicker();
   }
+  // Emojiye dokununca kimlerin tepki verdiği gösterilir
+  function showReactors(m) {
+    closePicker();
+    // Adı kayıtlı olmayan eski tepkilerde ad, kişinin son mesajından bulunur
+    const nameOf = (id) => m.reactionNames?.[id] || (id === uid ? myName : [...msgs].reverse().find((x) => x.uid === id)?.name) || 'Bir kullanıcı';
+    const rows = Object.entries(m.reactions || {}).filter(([, e]) => REACTIONS.includes(e))
+      .sort((a, b) => REACTIONS.indexOf(a[1]) - REACTIONS.indexOf(b[1]))
+      .map(([id, e]) => h('div', { class: 'reactor' }, h('span', { class: 'reactor-emoji' }, e), h('b', {}, nameOf(id)),
+        id === uid ? h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { close(); react(m, e); } }, 'Kaldır') : null));
+    const close = modal('Tepki verenler', h('div', {}, rows));
+  }
+
   function openPicker(m, bubble) {
     const was = picker?.dataset.id;
     closePicker();
@@ -334,7 +348,7 @@ export function chatView(main, _args, ctx) {
           h('span', {}, (m.editedAt ? 'düzenlendi · ' : '') + fmtTime(m.createdAt)))
       ].filter(Boolean));
       const chips = Object.entries(counts).map(([e, n]) => h('button', {
-        type: 'button', class: (m.reactions || {})[uid] === e ? 'on' : '', onclick: () => react(m, e)
+        type: 'button', class: (m.reactions || {})[uid] === e ? 'on' : '', 'aria-label': `${e} tepkisi verenleri göster`, onclick: () => showReactors(m)
       }, n > 1 ? `${e} ${n}` : e));
       out.push(h('div', { class: 'msg' + (mine ? ' mine' : ''), 'data-id': m.id }, bubble, chips.length ? h('div', { class: 'reacts' }, chips) : null));
     }
