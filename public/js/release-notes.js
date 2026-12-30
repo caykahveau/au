@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.25.0', '30.12.2026 09:16', [
+    'Öğle yemeği listesinde ana yemek ve tatlı çeşidine göre arama eklendi.'
+  ]],
   ['2.24.0', '30.12.2026 09:11', [
     'Raporlarda sayıya dokununca ilgili siparişlerin ve çağrıların detayı açılıyor.'
   ]],

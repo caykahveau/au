@@ -3,6 +3,7 @@ import { h, toast, dayKey, addDays, fmtDay, loadScript } from './util.js';
 import { db, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from './firebase.js';
 import { parseLunch } from './lunch-parse.js';
 import { ic } from './icons.js';
+import { GROUPS, kindsOf } from './lunch-kinds.js';
 
 const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 const KEEP_DAYS = 90; // bundan eski günler yeni yüklemede silinir
@@ -28,17 +29,17 @@ function pretty(name) {
 const fold = (t) => String(t).toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => 'cgiosuaiu'['çğıöşüâîû'.indexOf(c)]).replace(/\s+/g, ' ').trim();
 const matches = (text, q) => !!q && !/^Toplam:/i.test(text) && fold(text).includes(q);
 
-function dishRow(text, i, q) {
+function dishRow(text, i, hit) {
   const m = text.match(/^(.*?)\s*\(?\s*(\d+)\s*(?:kkal|kcal)\s*\)?\.?$/i);
   const name = m ? m[1] : text;
-  return h('li', { class: matches(text, q) ? 'hit' : '' },
+  return h('li', { class: hit?.(text) ? 'hit' : '' },
     h('span', { class: 'dish-icon', 'aria-hidden': 'true' }, ic(icon(name, i), 26)),
     h('span', { class: 'dish-name' }, pretty(name)),
     m ? h('span', { class: 'kcal' }, `${m[2]} kkal`) : '');
 }
 
 // open: kart açık mı; onToggle: kullanıcı açıp kapatınca haber verir
-function dayCard(key, dishes, open, onToggle, q) {
+function dayCard(key, dishes, open, onToggle, hit) {
   const today = key === dayKey();
   const date = new Date(key + 'T12:00:00');
   const part = (opts) => date.toLocaleDateString('tr-TR', opts);
@@ -51,22 +52,40 @@ function dayCard(key, dishes, open, onToggle, q) {
         h('strong', {}, part({ weekday: 'long' })),
         h('small', {}, today ? 'Bugünün menüsü' : food.map((d, i) => [ic(icon(d, i), 18), ' ']))),
       h('span', { class: 'chevron', 'aria-hidden': 'true' }, ic('chevron', 20))),
-    h('ul', {}, food.map((d, i) => dishRow(d, i, q))),
+    h('ul', {}, food.map((d, i) => dishRow(d, i, hit))),
     total ? h('div', { class: 'lunch-total' }, total) : '');
 }
 
 export function lunchView(main, _args, ctx) {
   ctx.setTitle('Öğle yemeği', '#/');
   const list = h('div', { class: 'stack' }, h('div', { class: 'spinner' }, 'Yükleniyor…'));
-  const search = h('input', { class: 'input', type: 'search', placeholder: 'Yemek ara (ör. mercimek, köfte)', 'aria-label': 'Yemek ara', autocomplete: 'off', oninput: () => render() });
-  main.append(h('div', { class: 'stack' }, search, list));
+  const search = h('input', { class: 'input', type: 'search', placeholder: 'Yemek ara (ör. mercimek, köfte)', 'aria-label': 'Yemek ara', autocomplete: 'off', oninput: () => { group = kind = null; render(); } });
+  // Çeşide göre süzme: "Ana yemek" / "Tatlı", ardından alt çeşit
+  let group = null, kind = null;
+  const groupRow = h('div', { class: 'chips' });
+  const kindRow = h('div', { class: 'chips', hidden: true });
+  main.append(h('div', { class: 'stack' }, search, groupRow, kindRow, list));
+  const chip = (label, on, onclick) => h('button', { class: 'chip' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), onclick }, label);
+  const hasKind = (d) => { const k = kindsOf(group, d); return kind ? k.includes(kind) : k.length > 0; };
+  function renderChips() {
+    groupRow.replaceChildren(...Object.entries(GROUPS).map(([id, g]) => chip(g.label, group === id, () => {
+      group = group === id ? null : id; kind = null; search.value = ''; render();
+    })));
+    kindRow.hidden = !group;
+    if (!group) { kindRow.replaceChildren(); return; }
+    const present = GROUPS[group].kinds.filter((k) => Object.values(days).some((ds) => ds.some((d) => kindsOf(group, d).includes(k))));
+    kindRow.replaceChildren(chip('Tümü', !kind, () => { kind = null; render(); }),
+      ...present.map((k) => chip(k, kind === k, () => { kind = k; render(); })));
+  }
   let showPast = false;
   let days = {};
   const opened = new Map(); // kullanıcının açıp kapattıkları; liste güncellenince korunur
   function render() {
     const today = dayKey();
     const q = fold(search.value);
-    if (q.length >= 2) { renderSearch(q, today); return; }
+    renderChips();
+    if (group) { renderFound(hasKind, today, 'Bu çeşitte yemek bulunamadı.'); return; }
+    if (q.length >= 2) { renderFound((d) => matches(d, q), today, 'Bu yemek listede bulunamadı.'); return; }
     const card = (k) => dayCard(k, days[k], opened.get(k) ?? k === today, (v) => opened.set(k, v));
     const keys = Object.keys(days).sort();
     const next = keys.filter((k) => k >= today);
@@ -82,13 +101,13 @@ export function lunchView(main, _args, ctx) {
     list.replaceChildren(...nodes);
   }
   // Arama sonucu: yemeğin çıktığı günler; önce bugün ve sonrası, ardından geçmiş günler
-  function renderSearch(q, today) {
-    const found = Object.keys(days).sort().filter((k) => days[k].some((d) => matches(d, q)));
+  function renderFound(hit, today, none) {
+    const found = Object.keys(days).sort().filter((k) => days[k].some(hit));
     const next = found.filter((k) => k >= today);
     const past = found.filter((k) => k < today).reverse();
-    const card = (k) => dayCard(k, days[k], true, null, q);
+    const card = (k) => dayCard(k, days[k], true, null, hit);
     list.replaceChildren(
-      h('div', { class: 'muted', role: 'status' }, found.length ? `${found.length} günde bulundu` : 'Bu yemek listede bulunamadı.'),
+      h('div', { class: 'muted', role: 'status' }, found.length ? `${found.length} günde bulundu` : none),
       ...next.map(card),
       ...(past.length ? [h('b', {}, 'Geçmiş günler'), ...past.map(card)] : []));
   }
