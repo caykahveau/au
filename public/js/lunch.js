@@ -92,7 +92,8 @@ export function lunchView(main, _args, ctx) {
     if (group) { renderFound(hasKind, today, 'Bu çeşitte tatlı bulunamadı.'); return; }
     if (q === 'tatli') { renderFound(isSweet, today, 'Listede tatlı bulunamadı.'); return; } // "tatlı" yazınca tatlı olan günler
     if (q.length >= 2) { renderFound((d) => matches(d, q), today, 'Bu yemek listede bulunamadı.'); return; }
-    const card = (k) => dayCard(k, days[k], opened.get(k) ?? k === today, (v) => opened.set(k, v));
+    // Tatlı olan günde kart kapalı gelir: yalnızca tatlının adı görünür, dokununca liste açılır
+    const card = (k) => dayCard(k, days[k], opened.get(k) ?? (k === today && !days[k].some(isSweet)), (v) => opened.set(k, v));
     const keys = Object.keys(days).sort();
     const next = keys.filter((k) => k >= today);
     const past = keys.filter((k) => k < today).reverse();
@@ -111,7 +112,9 @@ export function lunchView(main, _args, ctx) {
     const found = Object.keys(days).sort().filter((k) => days[k].some(hit));
     const next = found.filter((k) => k >= today);
     const past = found.filter((k) => k < today).reverse();
-    const card = (k) => dayCard(k, days[k], true, null, hit);
+    // Tatlı aramasında da kartlar kapalı gelir (etikette tatlının adı var)
+    const sweetList = hit === isSweet || (group === 'sweet' && kind !== 'Meyve');
+    const card = (k) => dayCard(k, days[k], !(sweetList && days[k].some(isSweet)), null, hit);
     list.replaceChildren(
       h('div', { class: 'muted', role: 'status' }, found.length ? `${found.length} günde bulundu` : none),
       ...next.map(card),
