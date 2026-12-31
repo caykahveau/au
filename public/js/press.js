@@ -212,6 +212,7 @@ export function pressView(main, _args, ctx) {
   main.append(news.el,
     h('div', { class: 'card who-card' }, h('b', {}, session.pressName),
       h('div', { class: 'who-actions' },
+        h('a', { class: 'who-btn', href: '#/calendar', 'aria-label': 'Takvim', title: 'Takvim' }, ic('calendar', 24)),
         h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Şifre değiştir', onclick: async () => {
           const np = prompt('Yeni şifreniz (en az 6 karakter):');
           if (np == null) return;

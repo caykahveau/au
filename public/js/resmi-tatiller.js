@@ -13,6 +13,7 @@ export const HOLIDAYS = {
     [5, 27, 5, 30, 'Kurban Bayramı'],
     [7, 15, 7, 15, 'Demokrasi ve Birlik Günü'],
     [8, 30, 8, 30, 'Zafer Bayramı'],
+    [10, 28, 10, 28, 'Cumhuriyet Bayramı Arifesi', 1],
     [10, 29, 10, 29, 'Cumhuriyet Bayramı']
   ],
   2027: [
@@ -26,6 +27,7 @@ export const HOLIDAYS = {
     [5, 19, 5, 19, 'Atatürk\'ü Anma, Gençlik ve Spor Bayramı'],
     [7, 15, 7, 15, 'Demokrasi ve Birlik Günü'],
     [8, 30, 8, 30, 'Zafer Bayramı'],
+    [10, 28, 10, 28, 'Cumhuriyet Bayramı Arifesi', 1],
     [10, 29, 10, 29, 'Cumhuriyet Bayramı']
   ]
 };

@@ -113,6 +113,7 @@ label.field { display: grid; gap: 6px; font-weight: 600; font-size: .95rem; }
 }
 /* ---------- Önemli günler kartı (ana ekran) ---------- */
 .card.special { margin-bottom: 12px; border-left: 5px solid var(--accent); display: grid; gap: 6px; }
+a.card.special { text-decoration: none; color: inherit; }
 .card.special.holiday { border-left-color: var(--err); background: #fff7f7; }
 .special-head { font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .special-head.small { margin-bottom: 2px; }
@@ -120,6 +121,7 @@ label.field { display: grid; gap: 6px; font-weight: 600; font-size: .95rem; }
 .card.special.holiday .special-main { color: var(--err); }
 .special-soon { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: .88rem; color: var(--muted); display: grid; gap: 2px; }
 .special-soon b { color: var(--text); }
+.special-soon:first-child, body.tight .special-soon:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 
 .alert { padding: 12px 14px; border-radius: 12px; font-weight: 600; margin-bottom: 12px; }
 .alert.warn { background: #fff4e0; color: #8a5200; border: 1px solid #f3d9a4; }
@@ -784,3 +786,28 @@ body.tight:has(.news-bar:not([hidden])) .home-head .home-logo { width: 34px; hei
   .rep-three { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
   .reports-view .rep-wide { display: table-cell; }
 }
+
+/* ---------- Dijital takvim ---------- */
+.cal { display: grid; gap: 10px; max-width: 640px; margin: 0 auto; width: 100%; }
+.cal-card { padding: 8px; margin: 0; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; font-size: 1.1rem; }
+.cal-nav { width: 44px; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--brand); font-size: 1.4rem; cursor: pointer; }
+.cal-nav:disabled { opacity: .35; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 6px; }
+.cal-week { text-align: center; font-size: .72rem; font-weight: 700; color: var(--muted); }
+.cal-day { height: 42px; padding: 2px 0; border: 1px solid transparent; border-radius: 10px; background: var(--bg); font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.cal-day.weekend { color: var(--muted); }
+.cal-day.off { background: #fde3e3; color: #b71c1c; font-weight: 800; }
+.cal-day.half { background: linear-gradient(to bottom, var(--bg) 50%, #fde3e3 50%); }
+.cal-day.today { border-color: var(--brand); border-width: 2px; }
+.cal-day.on { background: var(--brand); color: #fff; }
+.cal-dots { display: flex; gap: 2px; height: 6px; }
+.cal-dots i { width: 6px; height: 6px; border-radius: 50%; }
+.cal-day.on .cal-dots i { box-shadow: 0 0 0 1px #fff; }
+.cal-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cal-filters .input { min-width: 0; }
+.cal-heading { font-weight: 800; color: var(--muted); font-size: .9rem; }
+.cal-ev { background: var(--card); border: 1px solid var(--line); border-left: 6px solid; border-radius: 12px; padding: 8px 12px; display: grid; gap: 2px; }
+.cal-tag { justify-self: start; background: #fde3e3; color: #b71c1c; border-radius: 8px; padding: 1px 8px; font-size: .8rem; font-weight: 700; }
+.who-actions:has(> :nth-child(4)) { gap: 4px; }
+.who-actions:has(> :nth-child(4)) .who-btn { width: 38px; min-width: 38px; padding: 0; }

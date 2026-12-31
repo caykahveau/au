@@ -10,6 +10,7 @@ import * as store from './store.js';
 import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
+import { universityDays } from './calendar.js';
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
 import { activeCount } from './activity.js';
@@ -26,14 +27,18 @@ const errToast = (e) => { console.error(e); toast('Bir sorun oluştu: ' + (e.cod
 // ============================================================
 //  ANA EKRAN
 // ============================================================
-// Resmî tatil ve bayramlar: bugün tatilse ya da yakında tatil varsa kart gösterilir (yoksa çıkmaz)
+// Resmî tatiller ve üniversitenin önemli günleri: bugün ya da yakında varsa kart gösterilir (yoksa çıkmaz).
+// Karta dokununca takvim açılır.
 function importantDaysCard() {
   const now = new Date();
-  const items = holidayToday(now);
-  const soon = holidayUpcoming(now, 14, 2);
+  const holidays = holidayToday(now);
+  const uni = universityDays(now);
+  const items = [...holidays, ...uni.today];
+  const key = (i) => i.start || i.at.getFullYear() * 10000 + (i.at.getMonth() + 1) * 100 + i.at.getDate();
+  const soon = [...holidayUpcoming(now, 14, 2), ...uni.soon].sort((a, b) => key(a) - key(b));
   if (!items.length && !soon.length) return null;
-  const off = items.filter((i) => !i.arife);
-  return h('div', { class: 'card special' + (off.length ? ' holiday' : '') },
+  const off = holidays.filter((i) => !i.arife);
+  return h('a', { class: 'card special' + (off.length ? ' holiday' : ''), href: '#/calendar', 'aria-label': 'Önemli günler, takvimi aç' },
     items.length ? h('div', { class: 'special-head' }, ic('calendar'), off.length ? ' Bugün resmî tatil' : ' Bugün') : null,
     ...items.map((i) => h('div', { class: 'special-main' }, i.name)),
     soon.length ? h('div', { class: 'special-soon' },
@@ -144,6 +149,7 @@ export function homeView(main, _args, ctx) {
   const who = h('div', { class: 'card who-card' },
     h('div', { class: 'who-name' }, h('b', {}, id.name), active.el),
     h('div', { class: 'who-actions' },
+      h('a', { class: 'who-btn', href: '#/calendar', 'aria-label': 'Takvim', title: 'Takvim' }, ic('calendar', 24)),
       h('a', { class: 'who-btn', href: '#/help', 'aria-label': 'Nasıl kullanılır?', title: 'Nasıl kullanılır?' }, ic('help', 24)),
       h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Ayarlar', title: 'Ayarlar', onclick: () => accountSettings(id) }, ic('gear', 24)),
       h('button', { class: 'who-btn', type: 'button', 'aria-label': 'Çıkış', title: 'Çıkış', onclick: async () => {

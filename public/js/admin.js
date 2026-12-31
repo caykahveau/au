@@ -25,6 +25,7 @@ import { feedbackTab } from './feedback.js';
 import { newsTab, newsBar } from './news.js';
 import { releaseList } from './release-notes.js';
 import { lunchTab, lunchView } from './lunch.js';
+import { calendarBox } from './calendar.js';
 import { voicePlayer, removeAudio, removeOldAudio } from './voice-msg.js';
 
 const errToast = (e) => { console.error(e); toast('Hata: ' + (e.code || e.message), 'err', 5000); };
@@ -60,10 +61,11 @@ export function adminView(main, [tab], ctx) {
 // ============================================================
 const TABS = [
   ['orders', 'Siparişler', 'list'], ['menu', 'Menü', 'cup'], ['users', 'Kişiler', 'users'],
-  ['calls', 'Çağrılar', 'bell'], ['alerts', 'Haber Ver', 'alert'], ['lunch', 'Yemek Listesi', 'lunch'], ['reports', 'Raporlar', 'chart'], ['staff', 'Görevliler', 'staff'], ['press', 'Basın', 'camera'], ['news', 'Duyuru', 'alert'], ['feedback', 'Sorunlar', 'note'], ['settings', 'Ayarlar', 'gear']
+  ['calls', 'Çağrılar', 'bell'], ['alerts', 'Haber Ver', 'alert'], ['lunch', 'Yemek Listesi', 'lunch'], ['calendar', 'Takvim', 'calendar'], ['reports', 'Raporlar', 'chart'], ['staff', 'Görevliler', 'staff'], ['press', 'Basın', 'camera'], ['news', 'Duyuru', 'alert'], ['feedback', 'Sorunlar', 'note'], ['settings', 'Ayarlar', 'gear']
 ];
 // Görevli yalnızca Siparişler sekmesini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
-const STAFF_TABS = TABS.filter(([k]) => k === 'orders' || k === 'lunch');
+const STAFF_TABS = TABS.filter(([k]) => k === 'orders' || k === 'lunch' || k === 'calendar');
+const calendarTab = (box) => { box.append(calendarBox()); };
 const staffLunchTab = (box) => lunchView(box, [], { setTitle: () => {} });
 
 function panel(main, startTab) {
@@ -334,7 +336,7 @@ function panel(main, startTab) {
   function mountTab() {
     if (tabCleanup) { try { tabCleanup(); } catch (e) { console.error(e); } tabCleanup = null; }
     body.replaceChildren();
-    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, press: pressTab, news: newsTab, feedback: feedbackTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: session.isAdmin ? lunchTab : staffLunchTab }[current];
+    const fn = { orders: ordersTab, menu: menuTab, users: usersTab, reports: reportsTab, staff: staffTab, press: pressTab, calendar: calendarTab, news: newsTab, feedback: feedbackTab, settings: settingsTab, calls: callsTab, alerts: alertsTab, lunch: session.isAdmin ? lunchTab : staffLunchTab }[current];
     tabCleanup = fn(body, P) || null;
   }
 

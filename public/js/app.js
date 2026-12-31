@@ -80,6 +80,7 @@ const routes = [
   [/^#\/press-call$/, () => import('./press.js').then((m) => m.pressCallView)],
   [/^#\/help$/, () => import('./help.js').then((m) => m.helpView)],
   [/^#\/feedback$/, () => import('./feedback.js').then((m) => m.feedbackView)],
+  [/^#\/calendar$/, () => import('./calendar.js').then((m) => m.calendarView)],
   [/^#\/lunch$/, () => import('./lunch.js').then((m) => m.lunchView)],
   [/^#\/order$/, () => import('./customer.js').then((m) => m.orderView)],
   [/^#\/cart$/, () => import('./customer.js').then((m) => m.cartView)],
@@ -116,7 +117,7 @@ async function render() {
     return;
   }
   // Basın görevlisi yalnızca kendi çağrı ekranını görür
-  if (session.isPress && hash !== '#/press') { location.replace('#/press'); return; }
+  if (session.isPress && hash !== '#/press' && hash !== '#/calendar') { location.replace('#/press'); return; }
   if (!session.isPress && hash === '#/press') { location.replace('#/'); return; }
   // Yönetici ve görevli doğrudan panele gider
   if (!session.member && !session.isPress && !hash.startsWith('#/admin') && hash !== '#/chat') { location.replace('#/admin'); return; }

@@ -1,6 +1,11 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.33.0', '31.12.2026 16:51', [
+    'Dijital takvim eklendi: 2027 Ankara Üniversitesi önemli günleri, kategori süzgeci ve arama.',
+    'Ana ekrandaki tatil kartı üniversitenin önemli günlerini de gösteriyor; dokununca takvim açılıyor.',
+    '28 Ekim Cumhuriyet Bayramı arifesi tatil listesine eklendi.'
+  ]],
   ['2.33.0', '31.12.2026 12:50', [
     'Yönetici basın görevlisi çağrılarını düzenleyebiliyor (durum ve notlar) ve silebiliyor.'
   ]],
