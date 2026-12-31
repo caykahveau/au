@@ -1,6 +1,10 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.33.0', '31.12.2026 10:09', [
+    'Raporlar yeniden düzenlendi: Özet, Siparişler, Personel çağrıları ve Basın çağrıları bölümleri; bilgisayarda yan yana görünüm.',
+    'Raporlara çay ocaklarına göre sipariş istatistiği eklendi.'
+  ]],
   ['2.32.0', '30.12.2026 15:51', [
     '10 dakikayı geçen siparişler görevli ekranında sesli (konuşma) olarak bildiriliyor; "Ses ayarı"ndan kapatılabilir.'
   ]],

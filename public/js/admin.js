@@ -18,7 +18,8 @@ import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
 import { pressTab } from './press.js';
 import { loadCallStats } from './call-stats.js';
-import { tap, detailModal } from './report-detail.js';
+import { detailModal } from './report-detail.js';
+import { section, kpiRow, barList, card } from './report-view.js';
 import { activeUsersButton } from './active-users.js';
 import { feedbackTab } from './feedback.js';
 import { newsTab, newsBar } from './news.js';
@@ -1371,47 +1372,64 @@ function staffTab(box) {
 // ============================================================
 //  RAPORLAR
 // ============================================================
+// Raporlar: tek tarih süzgeci + dört bölüm (Özet, Siparişler, Personel çağrıları, Basın çağrıları)
+const REPORT_PARTS = [['summary', 'Özet'], ['orders', 'Siparişler'], ['staff', 'Personel çağrıları'], ['press', 'Basın çağrıları']];
 function reportsTab(box, P) {
   let from = P.today(); // rapor varsayılan olarak bugünü gösterir
   let to = P.today();
   let orders = [];
   let stats = null;
-  let callSheets = {};
-  const callsOut = h('div');
+  let calls = null; // { staff, press, sheets }
+  let callError = '';
+  const state = { part: 'summary', group: {} };
 
-  const fromEl = h('input', { class: 'input', type: 'date', value: from });
-  const toEl = h('input', { class: 'input', type: 'date', value: to });
+  const fromEl = h('input', { class: 'input', type: 'date', value: from, 'aria-label': 'Başlangıç tarihi' });
+  const toEl = h('input', { class: 'input', type: 'date', value: to, 'aria-label': 'Bitiş tarihi' });
   const out = h('div');
-  const exportBtn = h('button', { class: 'btn sm', disabled: true, onclick: () => exportExcel(orders, stats, from, to, callSheets) }, ic('download'), ' Excel\'e aktar');
-  const preset = (label, f, t) => h('button', { class: 'btn sm ghost', onclick: () => { fromEl.value = f(); toEl.value = t(); load(); } }, label);
+  const parts = h('div', { class: 'rep-parts' });
+  const exportBtn = h('button', { class: 'btn sm rep-export', disabled: true, onclick: () => exportExcel(orders, stats, from, to, calls?.sheets || {}) }, ic('download'), ' Excel\'e aktar');
+  const PRESETS = [
+    ['Bugün', () => [P.today(), P.today()]],
+    ['Dün', () => [addDays(P.today(), -1), addDays(P.today(), -1)]],
+    ['Son 7 gün', () => [addDays(P.today(), -6), P.today()]],
+    ['Son 30 gün', () => [addDays(P.today(), -29), P.today()]],
+    ['Bu ay', () => [`${P.today().slice(0, 8)}01`, P.today()]]
+  ];
+  const presetBtns = PRESETS.map(([label, range]) => h('button', { type: 'button', class: 'rep-chip', onclick: () => { [fromEl.value, toEl.value] = range(); load(); } }, label));
 
-  box.append(
-    h('div', { class: 'toolbar' },
-      preset('Bugün', () => P.today(), () => P.today()),
-      preset('Son 7 gün', () => addDays(P.today(), -6), () => P.today()),
-      preset('Son 30 gün', () => addDays(P.today(), -29), () => P.today()),
-      fromEl, h('span', {}, '–'), toEl,
-      h('button', { class: 'btn sm', onclick: () => load() }, 'Göster'), exportBtn),
-    out, callsOut);
+  box.append(h('div', { class: 'reports-view' },
+    h('div', { class: 'rep-filter' },
+      h('div', { class: 'rep-chips' }, presetBtns),
+      h('div', { class: 'rep-dates' }, fromEl, h('span', {}, '–'), toEl, h('button', { class: 'btn sm', type: 'button', onclick: () => load() }, 'Göster')),
+      exportBtn),
+    parts, out));
+
+  function paintParts() {
+    presetBtns.forEach((b, i) => { const [f, t] = PRESETS[i][1](); b.classList.toggle('on', f === from && t === to); });
+    parts.replaceChildren(...REPORT_PARTS.map(([id, label]) => h('button', { type: 'button', class: 'rep-part' + (state.part === id ? ' on' : ''), 'aria-pressed': String(state.part === id),
+      onclick: () => { state.part = id; paintParts(); render(); } }, label)));
+  }
 
   async function loadCalls(a, b) {
-    callSheets = {};
-    callsOut.replaceChildren(h('div', { class: 'spinner' }, 'Çağrılar hesaplanıyor…'));
+    calls = null; callError = '';
     try {
       const res = await loadCallStats(a, b);
       if (a !== from || b !== to) return; // bu arada tarih değiştiyse eski sonuç yazılmaz
-      callSheets = res.sheets;
-      callsOut.replaceChildren(res.el);
-    } catch (e) { console.error(e); callsOut.replaceChildren(h('div', { class: 'alert err' }, 'Çağrı istatistikleri yüklenemedi: ' + (e.code || e.message))); }
+      calls = res;
+    } catch (e) { console.error(e); callError = 'Çağrı istatistikleri yüklenemedi: ' + (e.code || e.message); }
+    render();
   }
 
   async function load() {
     from = fromEl.value || from; to = toEl.value || to;
     if (from > to) [from, to] = [to, from];
-    out.replaceChildren(h('div', { class: 'spinner' }, 'Hesaplanıyor…'));
+    stats = null; exportBtn.disabled = true;
+    paintParts(); render();
     loadCalls(from, to);
     try {
-      const snap = await getDocs(query(collection(db, 'orders'), where('dayKey', '>=', from), where('dayKey', '<=', to)));
+      const a = from, b = to;
+      const snap = await getDocs(query(collection(db, 'orders'), where('dayKey', '>=', a), where('dayKey', '<=', b)));
+      if (a !== from || b !== to) return;
       orders = snap.docs.map(dataOf);
       stats = computeStats(orders);
       exportBtn.disabled = false;
@@ -1430,61 +1448,87 @@ function reportsTab(box, P) {
   }
   const valid = () => orders.filter((o) => o.status !== 'cancelled');
   const personOrders = (p) => valid().filter((o) => (o.customerType === 'guest' ? '__guest__' : (o.userId || o.name)) === p.key);
-  const drinkOrders = (d) => valid().filter((o) => (o.items || []).some((i) => i.name === d.name));
-  const openDrink = (d) => showOrders(`${d.name} · ${d.qty} adet`, drinkOrders(d));
-  const openPerson = (p) => showOrders(p.name, personOrders(p));
-  const openWeekday = (w) => showOrders(w.name, valid().filter((o) => stats.weekday[weekdayIndex(o.dayKey)].name === w.name));
+  const prepMin = (o) => minutesBetween(o.createdAt, o.times?.ready);
 
-  function bars(rows, key, labelKey, unit, open) {
-    const max = Math.max(1, ...rows.map((r) => r[key]));
-    return rows.length
-      ? rows.map((r) => tap(h('div', { class: 'bar-row' }, h('span', {}, r[labelKey]), h('b', {}, `${r[key]}${unit || ''}`),
-          h('div', { class: 'bar' }, h('i', { style: { width: `${(r[key] / max) * 100}%` } }))), () => open(r)))
-      : [h('div', { class: 'muted' }, 'Veri yok')];
+  function orderModel() {
+    const s = stats;
+    const drinks = s.byDrink.map((d) => ({ name: d.name, n: d.qty, open: () => showOrders(`${d.name} · ${d.qty} adet`, valid().filter((o) => (o.items || []).some((i) => i.name === d.name))) }));
+    const people = s.byPerson.map((p) => ({ name: p.name, n: p.orders, open: () => showOrders(p.name, personOrders(p)) }));
+    const weekdays = s.weekday.map((w) => ({ name: w.name, n: w.orders, open: () => showOrders(w.name, valid().filter((o) => s.weekday[weekdayIndex(o.dayKey)].name === w.name)) }));
+    // Çay ocağı: siparişe kaydedilen ocak (ocak seçilmeden verilenler "Belirtilmemiş")
+    const stationOf = (o) => o.station || 'Belirtilmemiş';
+    const stations = byStation(valid()).map((r) => ({ name: r.name, n: r.orders, open: () => showOrders(r.name, valid().filter((o) => stationOf(o) === r.name)) }));
+    const days = s.byDay.map((d) => ({ name: fmtDayShort(d.day), n: d.orders, open: () => showOrders(fmtDayShort(d.day), valid().filter((o) => o.dayKey === d.day)) }));
+    return {
+      kpis: [
+        [s.totalOrders, 'Toplam sipariş', () => showOrders('Toplam sipariş', valid())],
+        [s.totalDrinks, 'Toplam içecek', () => showOrders('Toplam içecek', valid())],
+        [s.avgPrepMin == null ? '—' : durText(s.avgPrepMin), 'Ort. hazırlık süresi',
+          () => showOrders('Hazırlık süreleri', valid().filter((o) => prepMin(o) != null), (o) => `Hazırlık: ${durText(prepMin(o))}`)],
+        [s.cancelled, 'İptal edilen', () => showOrders('İptal edilen', orders.filter((o) => o.status === 'cancelled'), (o) => closedText(o))]],
+      groups: [
+        { id: 'drink', label: 'İçecek', unit: 'adet', rows: drinks },
+        { id: 'station', label: 'Çay ocağı', unit: 'sipariş', rows: stations },
+        { id: 'person', label: 'Kişi', unit: 'sipariş', rows: people },
+        { id: 'weekday', label: 'Haftanın günü', unit: 'sipariş', rows: weekdays },
+        { id: 'day', label: 'Tarih', unit: 'sipariş', rows: days }],
+      table: {
+        title: 'Sipariş geçmişi',
+        head: [{ text: 'Gün / Saat' }, { text: 'Kişi' }, { text: 'İçecekler', wide: true }, { text: 'Çay ocağı', wide: true }, { text: 'Hazırlık', wide: true }, { text: 'Durum' }],
+        rows: [...orders].sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)).map((o) => ({
+          cells: [`${fmtDayShort(o.dayKey)} ${fmtTime(o.createdAt)}`, `#${o.number} ${o.name}`, itemsText(o), o.station || '', prepMin(o) == null ? '' : durText(prepMin(o)), STATUS[o.status].short],
+          open: () => showOrders(`Sipariş #${o.number}`, [o], closedText)
+        }))
+      }
+    };
+  }
+
+  // Özet: en önemli sayılar tek satırda, altında kısa listeler
+  function summary() {
+    const o = orderModel();
+    const callKpi = (part, label) => (calls ? [calls[part].kpis[0][0], label, calls[part].kpis[0][2]] : ['…', label, () => {}]);
+    return h('div', {},
+      kpiRow([...o.kpis, callKpi('staff', 'Personel çağrısı'), callKpi('press', 'Basın çağrısı')]),
+      h('div', { class: 'rep-three' },
+        card('Çay ocaklarına göre', barList(o.groups.find((g) => g.id === 'station').rows, 'sipariş')),
+        card('En çok içilenler', barList(o.groups[0].rows, 'adet', 5)),
+        card('En çok sipariş verenler', barList(o.groups.find((g) => g.id === 'person').rows, 'sipariş', 5)),
+        card('Günlere göre sipariş', barList(o.groups.find((g) => g.id === 'day').rows, 'sipariş', 7))));
   }
 
   function render() {
-    const s = stats;
-    const kpi = (v, l, open) => tap(h('div', { class: 'kpi' }, h('b', {}, v), h('span', {}, l)), open);
-    const prepared = () => valid().filter((o) => minutesBetween(o.createdAt, o.times?.ready) != null);
+    const needsCalls = state.part === 'staff' || state.part === 'press';
+    if (needsCalls && callError) { out.replaceChildren(h('div', { class: 'alert err' }, callError)); return; }
+    if (needsCalls ? !calls : !stats) { out.replaceChildren(h('div', { class: 'spinner' }, 'Hesaplanıyor…')); return; }
     out.replaceChildren(
-      h('div', { class: 'muted' }, `${fmtDayShort(from)} – ${fmtDayShort(to)} arası (iptal edilenler hariç). Detay için sayıya dokunun.`),
-      h('div', { class: 'kpis' },
-        kpi(s.totalOrders, 'Toplam sipariş', () => showOrders('Toplam sipariş', valid())),
-        kpi(s.totalDrinks, 'Toplam içecek', () => showOrders('Toplam içecek', valid())),
-        kpi(s.cancelled, 'İptal edilen', () => showOrders('İptal edilen', orders.filter((o) => o.status === 'cancelled'), (o) => closedText(o))),
-        kpi(s.avgPrepMin == null ? '—' : durText(s.avgPrepMin), 'Ort. hazırlık süresi',
-          () => showOrders('Hazırlık süreleri', prepared(), (o) => `Hazırlık: ${durText(minutesBetween(o.createdAt, o.times?.ready))}`))),
-      h('div', { class: 'reports' },
-        h('div', { class: 'card' }, h('h3', {}, ic('star'), ' En çok tercih edilen içecekler'), ...bars(s.byDrink.slice(0, 5), 'qty', 'name', ' adet', openDrink)),
-        h('div', { class: 'card' }, h('h3', {}, ic('cup'), ' İçecek türüne göre'), ...bars(s.byDrink, 'qty', 'name', ' adet', openDrink)),
-        h('div', { class: 'card' }, h('h3', {}, ic('user'), ' Kişi bazında sipariş'), ...bars(s.byPerson, 'orders', 'name', ' sipariş', openPerson)),
-        h('div', { class: 'card' }, h('h3', {}, ic('calendar'), ' Haftalık dağılım'), ...bars(s.weekday, 'orders', 'name', ' sipariş', openWeekday)),
-        h('div', { class: 'card' }, h('h3', {}, ic('calendar'), ' Günlük toplam sipariş'),
-          s.byDay.length ? h('table', { class: 't' },
-            h('tr', {}, h('th', {}, 'Gün'), h('th', {}, 'Sipariş'), h('th', {}, 'İçecek')),
-            ...s.byDay.map((d) => tap(h('tr', {}, h('td', {}, fmtDayShort(d.day)), h('td', {}, d.orders), h('td', {}, d.drinks)),
-              () => showOrders(fmtDayShort(d.day), valid().filter((o) => o.dayKey === d.day))))) : h('div', { class: 'muted' }, 'Veri yok')),
-        h('div', { class: 'card' }, h('h3', {}, ic('list'), ' Sipariş geçmişi'),
-          orders.length ? h('table', { class: 't' },
-            h('tr', {}, h('th', {}, 'Gün / Saat'), h('th', {}, 'Kişi'), h('th', {}, 'Durum')),
-            ...[...orders].sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)).slice(0, 100).map((o) =>
-              tap(h('tr', {}, h('td', {}, `${fmtDayShort(o.dayKey)} ${fmtTime(o.createdAt)}`), h('td', {}, `#${o.number} ${o.name}`), h('td', {}, STATUS[o.status].short)),
-                () => showOrders(`Sipariş #${o.number}`, [o], closedText)))) : h('div', { class: 'muted' }, 'Veri yok'),
-          orders.length > 100 ? h('div', { class: 'muted small' }, 'İlk 100 sipariş gösteriliyor; tamamı Excel\'de.') : null)));
+      h('div', { class: 'muted small' }, `${fmtDayShort(from)} – ${fmtDayShort(to)} · Detay için sayıya ya da satıra dokunun.`),
+      state.part === 'summary' ? summary() : section(state.part === 'orders' ? orderModel() : calls[state.part], state.part, state),
+      state.part === 'summary' && callError ? h('div', { class: 'alert err' }, callError) : '');
   }
 
   load();
 }
 
+// Sipariş ve içecek adedi, çay ocağı bazında
+function byStation(list) {
+  const m = new Map();
+  list.forEach((o) => {
+    const name = o.station || 'Belirtilmemiş';
+    const r = m.get(name) || { name, orders: 0, drinks: 0 };
+    r.orders += 1; r.drinks += orderDrinkCount(o); m.set(name, r);
+  });
+  return [...m.values()].sort((a, b) => b.orders - a.orders);
+}
+
 async function exportExcel(orders, stats, from, to, callSheets) {
   const detail = [...orders].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)).map((o) => ({
-    'Tarih': o.dayKey, 'Saat': fmtTime(o.createdAt), 'Sipariş No': o.number, 'Kişi': o.name,
+    'Tarih': o.dayKey, 'Saat': fmtTime(o.createdAt), 'Sipariş No': o.number, 'Kişi': o.name, 'Çay ocağı': o.station || '',
         'İçecekler': itemsText(o), 'Toplam adet': orderDrinkCount(o), 'Not': o.note || '', 'Görevli notu': o.staffNote || '', 'Durum': STATUS[o.status].label,
     'Hazırlık süresi (dk)': minutesBetween(o.createdAt, o.times?.ready) ?? ''
   }));
   const sheets = {
     'Siparişler': detail,
+    'Çay ocağı bazında': byStation(orders.filter((o) => o.status !== 'cancelled')).map((r) => ({ 'Çay ocağı': r.name, 'Sipariş': r.orders, 'İçecek adedi': r.drinks })),
     'Kişi bazında': stats.byPerson.map((p) => ({ 'Kişi': p.name, 'Sipariş': p.orders, 'İçecek adedi': p.drinks })),
     'İçecekler': stats.byDrink.map((d) => ({ 'İçecek': d.name, 'Adet': d.qty })),
     'Günlük': stats.byDay.map((d) => ({ 'Gün': d.day, 'Sipariş': d.orders, 'İçecek adedi': d.drinks })),

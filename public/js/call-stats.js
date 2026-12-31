@@ -1,8 +1,7 @@
 // Raporlar: personel çağrısı ve basın görevlisi çağrısı istatistikleri.
 import { db, collection, getDocs, query, where } from './firebase.js';
-import { h, toDate, dayKey, fmtDayShort, fmtTime, durText } from './util.js';
-import { ic } from './icons.js';
-import { tap, detailModal } from './report-detail.js';
+import { toDate, dayKey, fmtDayShort, fmtTime, durText } from './util.js';
+import { detailModal } from './report-detail.js';
 
 const PRESS_STATE = { open: 'Bekliyor', seen: 'İlgileniliyor', done: 'Tamamlandı', rejected: 'Reddedildi', cancelled: 'İptal' };
 const STAFF_STATE = { open: 'Cevapsız', done: 'İlgilenildi', cancelled: 'İptal' };
@@ -39,47 +38,52 @@ export async function loadCallStats(from, to) {
     state: states[c.status] || c.status
   })));
 
-  const bars = (title, rows, list, keyOf, states) => {
-    const max = Math.max(1, ...rows.map((r) => r.n));
-    return h('div', { class: 'card' }, h('h3', {}, title),
-      rows.length ? rows.map((r) => tap(h('div', { class: 'bar-row' }, h('span', {}, r.name), h('b', {}, `${r.n} çağrı`),
-        h('div', { class: 'bar' }, h('i', { style: { width: `${(r.n / max) * 100}%` } }))),
-        () => show(r.name, list.filter((c) => (keyOf(c) || 'Belirtilmemiş') === r.name), states))) : h('div', { class: 'muted' }, 'Veri yok'));
-  };
-  const kpi = (v, l, list, states) => tap(h('div', { class: 'kpi' }, h('b', {}, v), h('span', {}, l)), () => show(l, list, states));
   const only = (list, ...st) => list.filter((c) => st.includes(c.status));
   const answered = staff.filter((c) => c.status === 'done' && c.handledAt);
-  const count = (list, ...st) => list.filter((c) => st.includes(c.status)).length;
+  const kpi = (v, label, list, states) => [v, label, () => show(label, list, states)];
+  const count = (list, label, states, ...st) => kpi(only(list, ...st).length, label, only(list, ...st), states);
+  // Dağılım satırları: dokununca o gruptaki çağrılar açılır
+  const group = (id, label, rows, list, keyOf, states) => ({ id, label, unit: 'çağrı', rows: rows.map((r) => ({
+    ...r, open: () => show(r.name, list.filter((c) => (keyOf(c) || 'Belirtilmemiş') === r.name), states) })) });
+  const table = (title, list, heads, cells, states) => ({ title, head: heads, rows: [...list].reverse().map((c) => ({ cells: cells(c), open: () => show(c.name, [c], states) })) });
+  const at = (c) => `${fmtDayShort(c.day)} ${fmtTime(c.createdAt)}`;
 
-  const el = h('div', {},
-    h('h3', {}, ic('bell'), ' Personel çağrıları'),
-    h('div', { class: 'kpis' },
+  const staffModel = {
+    kpis: [
       kpi(sValid.length, 'Toplam çağrı', sValid, STAFF_STATE),
-      kpi(count(staff, 'done'), 'İlgilenilen', only(staff, 'done'), STAFF_STATE),
-      kpi(count(staff, 'open'), 'Cevapsız', only(staff, 'open'), STAFF_STATE),
-      kpi(count(staff, 'cancelled'), 'İptal edilen', only(staff, 'cancelled'), STAFF_STATE),
-      kpi(avg == null ? '—' : durText(avg), 'Ort. ilgilenme süresi', answered, STAFF_STATE)),
-    h('div', { class: 'reports' },
-      bars('Kişi bazında', tally(sValid, (c) => c.name), sValid, (c) => c.name, STAFF_STATE),
-      bars('Çay ocağına göre', tally(sValid, (c) => c.station), sValid, (c) => c.station, STAFF_STATE),
-      bars('Günlük', byDay(sValid), sValid, (c) => fmtDayShort(c.day), STAFF_STATE)),
-    h('h3', {}, ic('camera'), ' Basın görevlisi çağrıları'),
-    h('div', { class: 'kpis' },
+      count(staff, 'İlgilenilen', STAFF_STATE, 'done'),
+      count(staff, 'Cevapsız', STAFF_STATE, 'open'),
+      count(staff, 'İptal edilen', STAFF_STATE, 'cancelled'),
+      kpi(avg == null ? '—' : durText(avg), 'Ort. ilgilenme süresi', answered, STAFF_STATE)],
+    groups: [
+      group('person', 'Kişi', tally(sValid, (c) => c.name), sValid, (c) => c.name, STAFF_STATE),
+      group('station', 'Çay ocağı', tally(sValid, (c) => c.station), sValid, (c) => c.station, STAFF_STATE),
+      group('day', 'Gün', byDay(sValid), sValid, (c) => fmtDayShort(c.day), STAFF_STATE)],
+    table: table('Personel çağrıları', staff,
+      [{ text: 'Gün / Saat' }, { text: 'Kişi' }, { text: 'Çay ocağı', wide: true }, { text: 'Mesaj', wide: true }, { text: 'Durum' }],
+      (c) => [at(c), c.name, c.station || '', c.message || '', STAFF_STATE[c.status] || c.status], STAFF_STATE)
+  };
+  const pressModel = {
+    kpis: [
       kpi(pValid.length, 'Toplam çağrı', pValid, PRESS_STATE),
-      kpi(count(press, 'done'), 'Tamamlanan', only(press, 'done'), PRESS_STATE),
-      kpi(count(press, 'open', 'seen'), 'Bekleyen', only(press, 'open', 'seen'), PRESS_STATE),
-      kpi(count(press, 'rejected'), 'Reddedilen', only(press, 'rejected'), PRESS_STATE),
-      kpi(count(press, 'cancelled'), 'İptal edilen', only(press, 'cancelled'), PRESS_STATE)),
-    h('div', { class: 'reports' },
-      bars('Görevli bazında', tally(pValid, (c) => c.officerName), pValid, (c) => c.officerName, PRESS_STATE),
-      bars('Çağıran kişi', tally(pValid, (c) => c.name), pValid, (c) => c.name, PRESS_STATE),
-      bars('Fotoğraf / video', tally(pValid, (c) => KINDS[c.kind]), pValid, (c) => KINDS[c.kind], PRESS_STATE),
-      bars('Günlük', byDay(pValid), pValid, (c) => fmtDayShort(c.day), PRESS_STATE)));
+      count(press, 'Tamamlanan', PRESS_STATE, 'done'),
+      count(press, 'Bekleyen', PRESS_STATE, 'open', 'seen'),
+      count(press, 'Reddedilen', PRESS_STATE, 'rejected'),
+      count(press, 'İptal edilen', PRESS_STATE, 'cancelled')],
+    groups: [
+      group('officer', 'Görevli', tally(pValid, (c) => c.officerName), pValid, (c) => c.officerName, PRESS_STATE),
+      group('person', 'Çağıran kişi', tally(pValid, (c) => c.name), pValid, (c) => c.name, PRESS_STATE),
+      group('kind', 'Fotoğraf / video', tally(pValid, (c) => KINDS[c.kind]), pValid, (c) => KINDS[c.kind], PRESS_STATE),
+      group('day', 'Gün', byDay(pValid), pValid, (c) => fmtDayShort(c.day), PRESS_STATE)],
+    table: table('Basın çağrıları', press,
+      [{ text: 'Gün / Saat' }, { text: 'Kişi' }, { text: 'Görevli' }, { text: 'Tür', wide: true }, { text: 'Durum' }],
+      (c) => [at(c), c.name, c.officerName, KINDS[c.kind] || '', PRESS_STATE[c.status] || c.status], PRESS_STATE)
+  };
 
   const when = (c) => ({ 'Tarih': c.day, 'Saat': fmtTime(c.createdAt) });
   const sheets = {
     'Personel çağrıları': staff.map((c) => ({ ...when(c), 'Kişi': c.name, 'Çay ocağı': c.station || '', 'Mesaj': c.message || '', 'Yanıt': c.reply || '', 'İlgilenen': c.handledBy || '', 'Durum': STAFF_STATE[c.status] || c.status })),
     'Basın çağrıları': press.map((c) => ({ ...when(c), 'Kişi': c.name, 'Görevli': c.officerName, 'Tür': KINDS[c.kind] || '', 'Not': c.message || '', 'Yanıt': c.reply || '', 'Durum': PRESS_STATE[c.status] || c.status }))
   };
-  return { el, sheets };
+  return { staff: staffModel, press: pressModel, sheets };
 }

@@ -757,3 +757,30 @@ body.tight:has(.news-bar:not([hidden])) .home-head .home-logo { width: 34px; hei
 .press-card.st-rejected { border-left: 6px solid #dc2626; background: #fef2f2; }
 .press-card.st-rejected .press-state { color: #b91c1c; font-weight: 800; }
 .btn.reject-btn { background: #dc2626; color: #fff; border-color: #dc2626; }
+
+/* ---------- Raporlar: bölümler ve geniş ekran düzeni ---------- */
+.rep-filter { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.rep-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rep-chip { border: 1px solid var(--line); background: #fff; color: var(--brand); border-radius: 999px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+.rep-chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.rep-dates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rep-dates .input { width: auto; min-height: 42px; }
+.rep-parts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #e2eaf4; border-radius: 14px; padding: 4px; margin-bottom: 10px; }
+.rep-part { border: 0; background: none; border-radius: 11px; padding: 10px 6px; font-weight: 800; color: var(--muted); cursor: pointer; }
+.rep-part.on { background: #fff; color: var(--brand); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.rep-split, .rep-three { display: grid; gap: 12px; align-items: start; }
+.rep-split > .card, .rep-three > .card { min-width: 0; margin: 0; }
+.rep-split .rep-chips { margin-bottom: 6px; }
+.rep-more { margin-top: 4px; }
+.reports-view table.t td { overflow-wrap: anywhere; }
+.reports-view .rep-wide { display: none; }
+@media (min-width: 700px) {
+  .rep-parts { display: inline-grid; grid-template-columns: repeat(4, auto); }
+  .rep-part { padding: 10px 22px; }
+  .rep-export { margin-left: auto; }
+}
+@media (min-width: 1000px) {
+  .rep-split { grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr); }
+  .rep-three { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .reports-view .rep-wide { display: table-cell; }
+}
