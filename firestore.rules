@@ -130,6 +130,13 @@ service cloud.firestore {
         || (signedIn() && resource.data.ownerUid == request.auth.uid && resource.data.status == 'open'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
             && request.resource.data.status == 'cancelled');
+      // Yönetici: çağrının durumunu ve notlarını düzeltir, çağrıyı siler
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'message', 'reply'])
+        && request.resource.data.status in ['open', 'seen', 'done', 'cancelled', 'rejected']
+        && request.resource.data.get('message', '') is string && request.resource.data.get('message', '').size() <= 200
+        && request.resource.data.get('reply', '') is string && request.resource.data.get('reply', '').size() <= 200
+        && (request.resource.data.status != 'rejected' || request.resource.data.get('reply', '').size() > 0);
       allow delete: if isAdmin();
     }
 

@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.33.0', '31.12.2026 12:50', [
+    'Yönetici basın görevlisi çağrılarını düzenleyebiliyor (durum ve notlar) ve silebiliyor.'
+  ]],
   ['2.33.0', '31.12.2026 12:26', [
     'Veritabanı okumaları azaltıldı: sohbet rozeti yalnızca yeni mesajları okuyor, telefon ve tablette veriler cihazda saklanıyor, kullanıcı sayısı en fazla 3 dakikada bir yenileniyor.'
   ]],

@@ -302,6 +302,34 @@ export function pressTab(box) {
     } }, n, p, k, np, h('button', { class: 'btn big', type: 'submit' }, 'Kaydet')));
   }
 
+  // Yönetici çağrı kaydını düzeltir ya da siler
+  function editCall(c) {
+    const m = h('textarea', { class: 'input', maxlength: '200', rows: '2' });
+    const r = h('textarea', { class: 'input', maxlength: '200', rows: '2' });
+    m.value = c.message || ''; r.value = c.reply || '';
+    const st = h('select', { class: 'input' }, Object.entries(STATE).map(([v, l]) => h('option', { value: v, selected: v === c.status }, l)));
+    const close = modal(`${c.name} → ${c.officerName}`, h('form', { class: 'stack', onsubmit: async (e) => {
+      e.preventDefault();
+      if (st.value === 'rejected' && !r.value.trim()) { toast('Reddedilen çağrıda gerekçe yazın', 'err'); return; }
+      try {
+        await updateDoc(doc(db, 'pressCalls', c.id), { status: st.value, message: m.value.trim(), reply: r.value.trim() });
+        close(); toast('Kaydedildi', 'ok');
+      } catch (err) { errToast(err); }
+    } },
+      h('label', { class: 'stack' }, h('b', {}, 'Durum'), st),
+      h('label', { class: 'stack' }, h('b', {}, 'Çağıranın notu'), m),
+      h('label', { class: 'stack' }, h('b', {}, 'Görevlinin yanıtı'), r),
+      h('button', { class: 'btn big', type: 'submit' }, 'Kaydet')));
+  }
+  const callActions = (c) => [
+    h('button', { class: 'btn sm ghost', type: 'button', onclick: () => editCall(c) }, ic('edit', 18), ' Düzenle'),
+    h('button', { class: 'btn sm ghost', type: 'button', onclick: () => {
+      if (confirm(`${c.name} → ${c.officerName} çağrısı silinsin mi? Raporlardan da çıkar, geri alınamaz.`)) {
+        deleteDoc(doc(db, 'pressCalls', c.id)).then(() => toast('Çağrı silindi', 'ok')).catch(errToast);
+      }
+    } }, ic('trash', 18), ' Sil')
+  ];
+
   function pickUsers() {
     if (!ready) return;
     const boxes = users.map((u) => h('input', { type: 'checkbox', value: u.id, checked: allowed.includes(u.id) }));
@@ -348,7 +376,7 @@ export function pressTab(box) {
     onSnapshot(doc(db, 'settings', 'app'), (s) => { const l = s.data()?.pressUsers; allowed = Array.isArray(l) ? l : []; ready = true; paint(); }, errToast),
     onSnapshot(query(collection(db, 'pressCalls'), orderBy('createdAt', 'desc'), limit(20)), (s) => {
       const rows = newestFirst(s);
-      callsBox.replaceChildren(...(rows.length ? rows.map((c) => callCard(c, `${c.name} → ${c.officerName}`)) : [h('div', { class: 'empty' }, 'Henüz çağrı yok.')]));
+      callsBox.replaceChildren(...(rows.length ? rows.map((c) => callCard(c, `${c.name} → ${c.officerName}`, callActions(c))) : [h('div', { class: 'empty' }, 'Henüz çağrı yok.')]));
     }, errToast)
   ];
   return () => unsubs.forEach((u) => u());
