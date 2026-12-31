@@ -2,6 +2,7 @@
 import { h } from './util.js';
 import { ic } from './icons.js';
 import { YEAR, EVENTS } from './takvim-data.js';
+import { watchNotes, noteModal, removeNote, toPhoneCalendar } from './takvim-notes.js';
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const WEEK = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -39,6 +40,7 @@ export function calendarBox() {
   let month = todayKey ? now.getMonth() : 0;
   let day = '';
   let cat = '';
+  let notes = [];
 
   const title = h('b');
   const prev = h('button', { class: 'cal-nav', type: 'button', 'aria-label': 'Önceki ay', onclick: () => go(-1) }, '‹');
@@ -62,6 +64,18 @@ export function calendarBox() {
       note ? h('div', { class: 'muted small' }, note) : null);
   };
 
+  const addNote = h('button', { class: 'btn ghost', type: 'button', onclick: () => {
+    const m = key(month, 1);
+    noteModal(null, `${YEAR}-${day || (todayKey.slice(0, 2) === m.slice(0, 2) ? todayKey : m)}`);
+  } }, ic('edit', 18), ' Not / hatırlatma ekle');
+  const noteCard = (n) => h('div', { class: 'cal-ev cal-note' },
+    h('div', { class: 'muted small' }, `${nice(n.day.slice(5))}${n.time ? ' · ' + n.time : ''} · Notum`),
+    h('div', { class: 'cal-note-text' }, n.text),
+    h('div', { class: 'press-actions' },
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => toPhoneCalendar(n) }, ic('bell', 18), ' Telefona ekle'),
+      h('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Notu düzenle', onclick: () => noteModal(n) }, ic('edit', 18)),
+      h('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Notu sil', onclick: () => removeNote(n) }, ic('trash', 18))));
+
   function paint() {
     const q = fold(search.value.trim());
     const shown = EVENTS.filter((ev) => !cat || ev[3] === cat);
@@ -78,9 +92,10 @@ export function calendarBox() {
       const off = evs.some((ev) => ev[5] === 2);
       const half = !off && evs.some((ev) => ev[5] === 1);
       const weekend = (offset + d - 1) % 7 > 4;
+      const noted = notes.some((n) => n.day === `${YEAR}-${k}`);
       cells.push(h('button', {
-        type: 'button', class: 'cal-day' + (off ? ' off' : '') + (half ? ' half' : '') + (weekend ? ' weekend' : '') + (k === todayKey ? ' today' : '') + (k === day ? ' on' : ''),
-        'aria-label': `${d} ${MONTHS[month]}${evs.length ? ', ' + evs.map((ev) => ev[2]).join(', ') : ''}`,
+        type: 'button', class: 'cal-day' + (off ? ' off' : '') + (half ? ' half' : '') + (weekend ? ' weekend' : '') + (k === todayKey ? ' today' : '') + (k === day ? ' on' : '') + (noted ? ' noted' : ''),
+        'aria-label': `${d} ${MONTHS[month]}${noted ? ', notunuz var' : ''}${evs.length ? ', ' + evs.map((ev) => ev[2]).join(', ') : ''}`,
         onclick: () => { day = day === k ? '' : k; search.value = ''; paint(); }
       }, h('span', {}, d), h('span', { class: 'cal-dots' }, evs.slice(0, 3).map((ev) => h('i', { style: { background: COLORS[ev[3]] } })))));
     }
@@ -97,17 +112,24 @@ export function calendarBox() {
       rows = shown.filter((ev) => +ev[0].slice(0, 2) <= month + 1 && month + 1 <= +ev[1].slice(0, 2));
       heading.textContent = `${MONTHS[month]} ayında ${rows.length} kayıt`;
     }
-    list.replaceChildren(...(rows.length ? rows.map(card) : [h('div', { class: 'empty' }, 'Kayıt yok.')]));
+    // Notlar seçili güne, aramaya ya da aya göre süzülür; kategori süzgeci onları gizlemez
+    const mine = notes.filter((n) => (q ? fold(n.text).includes(q) : day ? n.day === `${YEAR}-${day}` : n.day.startsWith(`${YEAR}-${pad(month + 1)}`)));
+    const all = [...mine.map(noteCard), ...rows.map(card)];
+    list.replaceChildren(...(all.length ? all : [h('div', { class: 'empty' }, 'Kayıt yok.')]));
   }
 
   paint();
-  return h('div', { class: 'cal' },
+  const stop = watchNotes((list_) => { notes = list_; paint(); });
+  const el = h('div', { class: 'cal' },
     h('div', { class: 'card cal-card' }, h('div', { class: 'cal-head' }, prev, title, next), grid),
     h('div', { class: 'cal-filters' }, select, search),
-    heading, list);
+    addNote, heading, list);
+  return { el, stop };
 }
 
 export function calendarView(main, _args, ctx) {
   ctx.setTitle('Takvim', '#/');
-  main.append(calendarBox());
+  const box = calendarBox();
+  main.append(box.el);
+  return box.stop;
 }

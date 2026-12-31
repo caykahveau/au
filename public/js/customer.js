@@ -11,6 +11,7 @@ import { lockSupported, lockEnabled, enableLock, disableLock } from './lock.js';
 import { cart, lineKey } from './store.js';
 import { today as holidayToday, upcoming as holidayUpcoming } from './resmi-tatiller.js';
 import { universityDays } from './calendar.js';
+import { watchNotes } from './takvim-notes.js';
 import { ic } from './icons.js';
 import { watchUnread } from './chat.js';
 import { activeCount } from './activity.js';
@@ -27,23 +28,32 @@ const errToast = (e) => { console.error(e); toast('Bir sorun oluştu: ' + (e.cod
 // ============================================================
 //  ANA EKRAN
 // ============================================================
-// Resmî tatiller ve üniversitenin önemli günleri: bugün ya da yakında varsa kart gösterilir (yoksa çıkmaz).
+// Resmî tatiller, üniversitenin önemli günleri ve kişinin bugünkü notları: varsa kart gösterilir (yoksa çıkmaz).
 // Karta dokununca takvim açılır.
-function importantDaysCard() {
+function importantDaysCard(onPaint) {
   const now = new Date();
   const holidays = holidayToday(now);
   const uni = universityDays(now);
   const items = [...holidays, ...uni.today];
   const key = (i) => i.start || i.at.getFullYear() * 10000 + (i.at.getMonth() + 1) * 100 + i.at.getDate();
   const soon = [...holidayUpcoming(now, 14, 2), ...uni.soon].sort((a, b) => key(a) - key(b));
-  if (!items.length && !soon.length) return null;
   const off = holidays.filter((i) => !i.arife);
-  return h('a', { class: 'card special' + (off.length ? ' holiday' : ''), href: '#/calendar', 'aria-label': 'Önemli günler, takvimi aç' },
-    items.length ? h('div', { class: 'special-head' }, ic('calendar'), off.length ? ' Bugün resmî tatil' : ' Bugün') : null,
-    ...items.map((i) => h('div', { class: 'special-main' }, i.name)),
-    soon.length ? h('div', { class: 'special-soon' },
-      h('div', { class: 'special-head small' }, 'Yaklaşan'),
-      ...soon.map((i) => h('div', {}, h('b', {}, i.label), ' · ' + i.name))) : null);
+  const el = h('a', { class: 'card special' + (off.length ? ' holiday' : ''), href: '#/calendar', 'aria-label': 'Önemli günler, takvimi aç' });
+  const paint = (notes) => {
+    el.hidden = !items.length && !soon.length && !notes.length;
+    const shown = notes.slice(0, 2);
+    el.replaceChildren(...[
+      items.length || notes.length ? h('div', { class: 'special-head' }, ic('calendar'), off.length ? ' Bugün resmî tatil' : ' Bugün') : null,
+      ...items.map((i) => h('div', { class: 'special-main' }, i.name)),
+      ...shown.map((n) => h('div', { class: 'special-note' }, ic('edit', 15), ` ${n.time ? n.time + ' · ' : ''}${n.text}`)),
+      notes.length > shown.length ? h('div', { class: 'muted small' }, `+${notes.length - shown.length} not daha`) : null,
+      soon.length ? h('div', { class: 'special-soon' },
+        h('div', { class: 'special-head small' }, 'Yaklaşan'),
+        ...soon.map((i) => h('div', {}, h('b', {}, i.label), ' · ' + i.name))) : null].filter(Boolean));
+    onPaint();
+  };
+  paint([]);
+  return { el, stop: watchNotes(paint, dayKey(now)) };
 }
 
 // Bildirim izni düğmesi (izin zaten verilmişse boş kalır)
@@ -156,7 +166,7 @@ export function homeView(main, _args, ctx) {
         try { await releasePush(); await signOut(auth); } catch (e) { errToast(e); }
       } }, ic('out', 24))));
 
-  const special = importantDaysCard();
+  const special = importantDaysCard(() => fitAgain());
 
   // Sepette unutulan ürün varsa ana ekranda hatırlat
   const pendingCart = cart.count() > 0
@@ -174,7 +184,7 @@ export function homeView(main, _args, ctx) {
     h('div', { class: 'home-head' },
       h('img', { class: 'home-logo', src: 'icons/logo.png', alt: 'Ankara Üniversitesi logosu' }),
       h('h2', { class: 'home-org' }, 'Ankara Üniversitesi')),
-    news.el, banner, ...(pendingCart ? [pendingCart] : []), ...(special ? [special] : []), who,
+    news.el, banner, ...(pendingCart ? [pendingCart] : []), special.el, who,
     h('div', { class: 'stack' },
       h('a', { class: 'tile primary', href: '#/order' },
         h('span', { class: 'ico' }, ic('cup', 34)), h('span', {}, 'İçecek siparişi ver', h('small', {}, 'Çay, kahve ve diğer içecekler'))),
@@ -214,7 +224,7 @@ export function homeView(main, _args, ctx) {
     banner.replaceChildren(d.orderingOpen === false ? h('div', { class: 'alert warn' }, ic('block'), ' Şu anda sipariş alınmıyor.') : '');
     fitHome();
   }, () => {});
-  return () => { unsubApp(); unsubUnread(); active.stop(); news.stop(); window.removeEventListener('resize', fitHome); document.body.classList.remove('tight'); };
+  return () => { unsubApp(); unsubUnread(); active.stop(); news.stop(); special.stop(); window.removeEventListener('resize', fitHome); document.body.classList.remove('tight'); };
 }
 
 // ============================================================

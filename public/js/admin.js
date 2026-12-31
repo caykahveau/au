@@ -65,7 +65,7 @@ const TABS = [
 ];
 // Görevli yalnızca Siparişler sekmesini görür (asıl engel firestore.rules'taki isStaff kuralıdır).
 const STAFF_TABS = TABS.filter(([k]) => k === 'orders' || k === 'lunch' || k === 'calendar');
-const calendarTab = (box) => { box.append(calendarBox()); };
+const calendarTab = (box) => { const c = calendarBox(); box.append(c.el); return c.stop; };
 const staffLunchTab = (box) => lunchView(box, [], { setTitle: () => {} });
 
 function panel(main, startTab) {

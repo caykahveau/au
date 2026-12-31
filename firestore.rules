@@ -471,5 +471,16 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
+    // ---------- Takvim notları (kişiye özel) ----------
+    // Herkes yalnızca kendi notlarını okur, yazar ve siler; yönetici dahil başkası okuyamaz.
+    match /calNotes/{uid}/items/{id} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && (isAllowed() || isPress())
+        && request.resource.data.keys().hasOnly(['day', 'time', 'text', 'createdAt'])
+        && request.resource.data.day is string && request.resource.data.day.size() == 10
+        && request.resource.data.time is string && request.resource.data.time.size() <= 5
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 200;
+    }
   }
 }
