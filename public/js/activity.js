@@ -4,6 +4,8 @@ import { db, collection, doc, setDoc, query, where, getCountFromServer, serverTi
 import { h } from './util.js';
 
 const BEAT_MS = 60000;
+const COUNT_MS = 180000; // sayı en fazla 3 dakikada bir okunur
+let last = { at: 0, n: 0 };
 const ACTIVE_MS = 180000; // son 3 dakikada haber veren "aktif" sayılır
 
 let uid = null;
@@ -42,14 +44,17 @@ export function setActivityUser(id, isPress) {
 // Ana ekranda "N kişi uygulamada" yazısı
 export function activeCount() {
   const el = h('div', { class: 'active-count', hidden: true });
+  const show = (n) => { el.textContent = `${n} kişi uygulamada`; el.hidden = n < 1; };
+  if (last.n) show(last.n);
   const read = async () => {
     if (document.visibilityState !== 'visible') return;
     await beat(); // kişi kendisini de saysın
+    if (Date.now() - last.at < COUNT_MS - 5000) return;
     try {
       const since = new Date(Date.now() - ACTIVE_MS);
       const n = (await getCountFromServer(query(collection(db, 'activity'), where('lastSeen', '>', since)))).data().count;
-      el.textContent = `${n} kişi uygulamada`;
-      el.hidden = n < 1;
+      last = { at: Date.now(), n };
+      show(n);
     } catch (e) { console.warn('Aktif kullanıcı sayısı okunamadı', e); el.hidden = true; }
   };
   read();

@@ -60,6 +60,6 @@ export function activeUsersButton() {
     try { label.textContent = ` Aktif kullanıcılar (${(await activeRows()).length})`; } catch (e) { console.warn(e); }
   };
   count();
-  const tick = setInterval(count, 60000);
+  const tick = setInterval(count, 180000);
   return { el, stop: () => clearInterval(tick) };
 }

@@ -4,7 +4,7 @@ import {
   getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword as fbSignIn,
   signOut as fbSignOut
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig, ADMIN_EMAIL } from './firebase-config.js';
 import { setIdentity, clearIdentity } from './store.js';
 
@@ -29,7 +29,18 @@ export const configured = !!firebaseConfig.apiKey && !String(firebaseConfig.apiK
 
 export const app = configured ? initializeApp(firebaseConfig) : null;
 export const auth = configured ? getAuth(app) : null;
-export const db = configured ? getFirestore(app) : null;
+// Telefon ve tablette okunan veriler cihazda saklanır: kısa arayla yeniden açınca yalnızca değişenler okunur.
+// Bilgisayarlar ortak kullanılabildiği için orada saklanmaz (yalnızca bellek).
+function openDb() {
+  const ua = navigator.userAgent;
+  const handheld = /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (handheld) {
+    try { return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+    catch (e) { console.warn('Önbellek açılamadı', e); }
+  }
+  return getFirestore(app);
+}
+export const db = configured ? openDb() : null;
 
 // Oturum durumu: herkes kullanıcı adı + şifre ile giriş yapar. Kişi /members/{uid}, yönetici /admins/{uid},
 // görevli ise /staff/{uid} (active: true) kaydı ile doğrulanır.

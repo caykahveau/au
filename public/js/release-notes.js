@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.33.0', '31.12.2026 12:26', [
+    'Veritabanı okumaları azaltıldı: sohbet rozeti yalnızca yeni mesajları okuyor, telefon ve tablette veriler cihazda saklanıyor, kullanıcı sayısı en fazla 3 dakikada bir yenileniyor.'
+  ]],
   ['2.33.0', '31.12.2026 12:06', [
     '2027 resmî tatil ve bayramları eklendi; yıl sonunda yaklaşan tatil ertesi yıldan da gösteriliyor.'
   ]],

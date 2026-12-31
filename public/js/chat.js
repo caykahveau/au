@@ -1,6 +1,6 @@
 // Sohbet: tek ortak oda (WhatsApp benzeri). Emoji tepkisi, fotoğraf/dosya, görünen ad, sesle yazma.
 // Dosyalar ayrı depolama servisi gerekmeden Firestore'da /chatFiles belgesinde tutulur.
-import { db, auth, session, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, serverTimestamp, writeBatch, deleteField } from './firebase.js';
+import { db, auth, session, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, serverTimestamp, writeBatch, deleteField, where } from './firebase.js';
 import { h, toast, modal, fmtTime, toDate, dayKey } from './util.js';
 import { ic } from './icons.js';
 
@@ -34,12 +34,23 @@ export function watchUnread(el) {
     else delete el.dataset.unread;
     el.setAttribute('aria-label', n ? `Sohbet, ${n} okunmamış mesaj` : 'Sohbet');
   };
-  window.addEventListener('cay-chat-seen', paint);
-  const unsub = onSnapshot(lastQuery(100), (s) => {
-    recent = s.docs.map((d) => d.data({ serverTimestamps: 'estimate' }));
-    paint();
-  }, () => {});
-  return () => { window.removeEventListener('cay-chat-seen', paint); unsub(); };
+  // Yalnızca son görülenden sonraki mesajlar okunur (veritabanı okuması az olsun)
+  let unsub = () => {};
+  let since = -1;
+  const listen = () => {
+    let seen = 0;
+    try { seen = Number(localStorage.getItem(seenKey())) || 0; } catch { /* yoksay */ }
+    if (seen === since) { paint(); return; }
+    since = seen;
+    unsub();
+    unsub = onSnapshot(query(collection(db, 'chat'), where('createdAt', '>', new Date(seen)), orderBy('createdAt', 'desc'), limit(100)), (s) => {
+      recent = s.docs.map((d) => d.data({ serverTimestamps: 'estimate' }));
+      paint();
+    }, () => {});
+  };
+  window.addEventListener('cay-chat-seen', listen);
+  listen();
+  return () => { window.removeEventListener('cay-chat-seen', listen); unsub(); };
 }
 
 const readAsDataUrl = (file) => new Promise((ok, bad) => {
