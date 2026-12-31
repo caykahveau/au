@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.33.0', '31.12.2026 12:06', [
+    '2027 resmî tatil ve bayramları eklendi; yıl sonunda yaklaşan tatil ertesi yıldan da gösteriliyor.'
+  ]],
   ['2.33.0', '31.12.2026 10:09', [
     'Raporlar yeniden düzenlendi: Özet, Siparişler, Personel çağrıları ve Basın çağrıları bölümleri; bilgisayarda yan yana görünüm.',
     'Raporlara çay ocaklarına göre sipariş istatistiği eklendi.'
