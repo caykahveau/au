@@ -1,6 +1,9 @@
 // Sürüm notları: yalnızca yönetici panelinde (Ayarlar) gösterilir. Her yayında en üste yeni sürüm eklenir.
 import { h } from './util.js';
 export const RELEASE_NOTES = [
+  ['2.33.0', '01.01.2027 12:04', [
+    'Veritabanı yazmaları azaltıldı: kullanıcıların aktiflik bilgisi 2 dakikada bir gönderiliyor. Çay ocağı ve basın görevlilerinin durum bilgisi dakikada bir gönderilmeye devam ediyor.'
+  ]],
   ['2.33.0', '31.12.2026 22:46', [
     'Takvime kişiye özel not ve hatırlatma eklendi; o günün notu ana ekrandaki kartta görünüyor.',
     'Not, "Telefona ekle" ile telefonun takvimine alarmlı olarak eklenebiliyor.'

@@ -1,9 +1,12 @@
-// Aktif kullanıcı sayacı: uygulaması ekranda açık olan herkes dakikada bir haber verir.
+// Aktif kullanıcı sayacı: uygulaması ekranda açık olan herkes 2 dakikada bir haber verir
+// (basın görevlisi dakikada bir; "açık/kapalı" durumu güncel kalsın).
 // /activity/{uid} belgesinde yalnızca son görülme zamanı ve ekranda olup olmadığı tutulur (ad yoktur).
 import { db, collection, doc, setDoc, query, where, getCountFromServer, serverTimestamp } from './firebase.js';
 import { h } from './util.js';
 
-const BEAT_MS = 60000;
+const BEAT_MS = 120000; // yazma sayısını azaltmak için
+const PRESS_BEAT_MS = 60000;
+const TICK_MS = 60000;
 const COUNT_MS = 180000; // sayı en fazla 3 dakikada bir okunur
 let last = { at: 0, n: 0 };
 const ACTIVE_MS = 180000; // son 3 dakikada haber veren "aktif" sayılır
@@ -14,7 +17,7 @@ let lastBeat = 0;
 let beating = Promise.resolve();
 
 function beat() {
-  if (!uid || document.visibilityState !== 'visible' || Date.now() - lastBeat < BEAT_MS - 5000) return beating;
+  if (!uid || document.visibilityState !== 'visible' || Date.now() - lastBeat < (reportAway ? PRESS_BEAT_MS : BEAT_MS) - 5000) return beating;
   lastBeat = Date.now();
   return write(true);
 }
@@ -29,7 +32,7 @@ export function leaveActivity() {
   lastBeat = 0; // geri dönünce beklemeden yeniden haber ver
   return write(false);
 }
-setInterval(beat, BEAT_MS);
+setInterval(beat, TICK_MS);
 document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? beat() : leaveActivity()));
 
 // Oturum açılınca/değişince çağrılır; çıkışta null verilir.
@@ -58,7 +61,7 @@ export function activeCount() {
     } catch (e) { console.warn('Aktif kullanıcı sayısı okunamadı', e); el.hidden = true; }
   };
   read();
-  const tick = setInterval(read, BEAT_MS);
+  const tick = setInterval(read, TICK_MS);
   document.addEventListener('visibilitychange', read);
   return { el, stop: () => { clearInterval(tick); document.removeEventListener('visibilitychange', read); } };
 }
